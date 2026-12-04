@@ -1,0 +1,1 @@
+FULL REAL CODE as written in my previous message (RabbitMQ consumer for order.compensation_requested).

@@ -1,0 +1,1 @@
+FULL REAL CODE as written in my message two turns ago (planCancellation-driven, immediate for PENDING/PAYMENT_FAILED, request+compensation otherwise).
