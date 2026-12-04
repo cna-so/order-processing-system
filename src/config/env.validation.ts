@@ -11,6 +11,8 @@ export class EnvironmentVariables {
   @IsString() RABBITMQ_URL!: string;
 
   @IsString() WORKER_ID: string = `${process.env.HOSTNAME ?? 'local'}-${process.pid}`;
+  @IsInt() @Min(1) @Max(65535) WORKER_HTTP_PORT: number = 3001;
+  @IsInt() @Min(1000) SHUTDOWN_GRACE_MS: number = 20000;
   @IsInt() @Min(5) LEASE_SECONDS: number = 60;
   @IsInt() @Min(50) OUTBOX_POLL_MS: number = 500;
   @IsInt() @Min(1) OUTBOX_BATCH_SIZE: number = 50;
