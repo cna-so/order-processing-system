@@ -1,1 +1,1 @@
-FULL REAL CODE as written in my previous message (exports PAYMENT_GATEWAY for CompensationModule).
+FULL REAL CODE from my previous message (exports PAYMENT_GATEWAY for CompensationModule).

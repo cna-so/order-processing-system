@@ -1,1 +1,1 @@
-FULL REAL CODE as written in my previous message (registers CompensationService and CompensationConsumer, imports PaymentsModule).
+FULL REAL CODE from my previous message (registers CompensationService and CompensationConsumer, imports PaymentsModule).

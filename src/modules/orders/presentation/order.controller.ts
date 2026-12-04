@@ -1,1 +1,1 @@
-FULL REAL CODE as written in my previous message (Batch 6 endpoints plus cancel, retry, retry-item; rate limiting and idempotency unchanged).
+FULL REAL CODE from my previous message (Batch 6 endpoints plus cancel, retry, retry-item; rate limiting and idempotency unchanged).

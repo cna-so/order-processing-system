@@ -1,1 +1,1 @@
-FULL REAL CODE as written in my previous message (15s interval, reclaimExpired(50), re-announce or compensation on cancelled orders).
+FULL REAL CODE from my previous message (15s interval, reclaimExpired(50), re-announce or compensation on cancelled orders).

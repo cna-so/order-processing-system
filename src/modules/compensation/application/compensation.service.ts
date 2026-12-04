@@ -1,1 +1,1 @@
-FULL REAL CODE as written in my previous message (3-step compensation: undo items, refund, finalize).
+FULL REAL CODE from my previous message (3-step compensation: undo items, refund, finalize).
