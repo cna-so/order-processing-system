@@ -1,0 +1,110 @@
+openapi: 3.0.3
+info:
+  title: Order Processing System
+  version: 1.0.0
+paths:
+  /v1/orders:
+    post:
+      summary: Create an order (idempotent)
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [customerId, items]
+              properties:
+                customerId: { type: string }
+                paymentReference: { type: string }
+                items:
+                  type: array
+                  items:
+                    type: object
+                    required: [productId, quantity]
+                    properties:
+                      productId: { type: string, format: uuid }
+                      quantity: { type: integer, minimum: 1 }
+      responses:
+        '201': { description: Order created }
+        '200': { description: Idempotent replay }
+        '422': { description: Validation or idempotency-key reuse }
+        '429': { description: Rate limited }
+    get:
+      summary: List orders
+      parameters:
+        - name: customerId
+          in: query
+          schema: { type: string }
+        - name: status
+          in: query
+          schema: { type: string }
+        - name: cursor
+          in: query
+          schema: { type: string }
+      responses:
+        '200': { description: Paginated orders }
+  /v1/orders/{id}:
+    get:
+      summary: Get an order
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Order with items, payment, shipments, entitlements }
+        '404': { description: Not found }
+  /v1/orders/{id}/events:
+    get:
+      summary: Order event history
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Events, oldest first }
+  /v1/orders/{id}/cancel:
+    post:
+      summary: Cancel an order
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Cancelled }
+        '202': { description: Cancellation requested; compensation runs asynchronously }
+        '409': { description: Cannot cancel }
+  /v1/orders/{id}/retry:
+    post:
+      summary: Retry a failed order
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '202': { description: Retry scheduled }
+        '409': { description: Not retryable }
+  /v1/orders/{id}/items/{itemId}/retry:
+    post:
+      summary: Retry one failed item
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: itemId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '202': { description: Item retry scheduled }
+        '404': { description: Unknown item }
+        '409': { description: Item not retryable }
