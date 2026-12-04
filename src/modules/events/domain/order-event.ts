@@ -1,0 +1,50 @@
+export const ORDER_EVENT_TYPES = {
+  ORDER_CREATED: 'ORDER_CREATED',
+  PAYMENT_STARTED: 'PAYMENT_STARTED',
+  PAYMENT_SUCCEEDED: 'PAYMENT_SUCCEEDED',
+  PAYMENT_FAILED: 'PAYMENT_FAILED',
+  PAYMENT_UNKNOWN: 'PAYMENT_UNKNOWN',
+  PAYMENT_RECONCILED: 'PAYMENT_RECONCILED',
+  PAYMENT_REFUNDED: 'PAYMENT_REFUNDED',
+  ITEM_PROCESSING_STARTED: 'ITEM_PROCESSING_STARTED',
+  ITEM_COMPLETED: 'ITEM_COMPLETED',
+  ITEM_FAILED: 'ITEM_FAILED',
+  ITEM_RELEASED: 'ITEM_RELEASED',
+  LEASE_EXPIRED: 'LEASE_EXPIRED',
+  RETRY_SCHEDULED: 'RETRY_SCHEDULED',
+  INVENTORY_RESERVED: 'INVENTORY_RESERVED',
+  INVENTORY_RELEASED: 'INVENTORY_RELEASED',
+  SHIPMENT_CREATED: 'SHIPMENT_CREATED',
+  ENTITLEMENT_GRANTED: 'ENTITLEMENT_GRANTED',
+  SUBSCRIPTION_ACTIVATED: 'SUBSCRIPTION_ACTIVATED',
+  CANCEL_REQUESTED: 'CANCEL_REQUESTED',
+  COMPENSATION_STARTED: 'COMPENSATION_STARTED',
+  ITEM_COMPENSATED: 'ITEM_COMPENSATED',
+  ORDER_COMPLETED: 'ORDER_COMPLETED',
+  ORDER_PARTIALLY_FULFILLED: 'ORDER_PARTIALLY_FULFILLED',
+  ORDER_FAILED: 'ORDER_FAILED',
+  ORDER_CANCELLED: 'ORDER_CANCELLED',
+} as const;
+
+export type OrderEventType = (typeof ORDER_EVENT_TYPES)[keyof typeof ORDER_EVENT_TYPES];
+
+export interface NewOrderEvent {
+  orderId: string;
+  orderItemId?: string | null;
+  type: OrderEventType;
+  /** JSON-safe data only: money and bigint values must be serialised as strings. */
+  data?: Record<string, unknown>;
+  correlationId?: string | null;
+  actor?: string | null;
+}
+
+export interface OrderEventRecord {
+  id: bigint;
+  orderId: string;
+  orderItemId: string | null;
+  type: string;
+  data: unknown;
+  correlationId: string | null;
+  actor: string | null;
+  createdAt: Date;
+}

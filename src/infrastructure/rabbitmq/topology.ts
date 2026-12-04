@@ -1,15 +1,12 @@
+import { MESSAGE_TYPES } from '../../modules/messaging/contracts/message-types';
+
 export const EXCHANGES = {
   events: 'orders.events',
   dlx: 'orders.dlx',
 } as const;
 
-export const ROUTING_KEYS = {
-  ORDER_CREATED: 'order.created',
-  PAYMENT_SUCCEEDED: 'payment.succeeded',
-  PAYMENT_UNKNOWN: 'payment.unknown',
-  ITEM_RETRY_REQUESTED: 'item.retry_requested',
-  ORDER_COMPENSATION_REQUESTED: 'order.compensation_requested',
-} as const;
+/** Routing keys are the message types; the contracts module is the single source. */
+export const ROUTING_KEYS = MESSAGE_TYPES;
 
 export const QUEUES = {
   PAYMENT_PROCESS: 'payment.process',
@@ -28,7 +25,7 @@ export const QUEUE_DEFINITIONS: readonly QueueDefinition[] = [
   { name: QUEUES.PAYMENT_RECONCILE, bindings: [ROUTING_KEYS.PAYMENT_UNKNOWN] },
   {
     name: QUEUES.FULFILLMENT_PROCESS,
-    bindings: [ROUTING_KEYS.PAYMENT_SUCCEEDED, ROUTING_KEYS.ITEM_RETRY_REQUESTED],
+    bindings: [ROUTING_KEYS.PAYMENT_SUCCEEDED, ROUTING_KEYS.ITEM_PROCESS_REQUESTED],
   },
   {
     name: QUEUES.COMPENSATION_PROCESS,
