@@ -1,0 +1,352 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ProductType {
+  DIGITAL
+  SUBSCRIPTION
+  PHYSICAL
+
+  @@map("product_type")
+}
+
+enum OrderStatus {
+  PENDING
+  PAYMENT_PROCESSING
+  PAYMENT_UNKNOWN
+  PAID
+  FULFILLING
+  COMPLETED
+  PARTIALLY_FULFILLED
+  PAYMENT_FAILED
+  FAILED
+  CANCELLED
+
+  @@map("order_status")
+}
+
+enum OrderItemStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+  COMPENSATED
+
+  @@map("order_item_status")
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  UNKNOWN
+  REFUNDED
+
+  @@map("payment_status")
+}
+
+enum ReservationStatus {
+  RESERVED
+  RELEASED
+
+  @@map("reservation_status")
+}
+
+enum ShipmentStatus {
+  CREATED
+  CANCELLED
+
+  @@map("shipment_status")
+}
+
+enum EntitlementStatus {
+  ACTIVE
+  REVOKED
+
+  @@map("entitlement_status")
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELLED
+
+  @@map("subscription_status")
+}
+
+model Product {
+  id               String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sku              String      @unique
+  name             String
+  type             ProductType
+  priceMinor       BigInt      @map("price_minor")
+  currency         String      @default("USD") @db.Char(3)
+  subscriptionDays Int?        @map("subscription_days")
+  digitalMetadata  Json?       @map("digital_metadata")
+  active           Boolean     @default(true)
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  inventory    Inventory?
+  orderItems   OrderItem[]
+  reservations InventoryReservation[]
+  entitlements DigitalEntitlement[]
+  subscriptions Subscription[]
+
+  @@index([type, active])
+  @@map("products")
+}
+
+model Inventory {
+  productId String   @id @map("product_id") @db.Uuid
+  onHand    Int      @map("on_hand")
+  reserved  Int      @default(0)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@map("inventory")
+}
+
+model Order {
+  id               String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customerId       String      @map("customer_id")
+  status           OrderStatus @default(PENDING)
+  currency         String      @db.Char(3)
+  totalMinor       BigInt      @map("total_minor")
+  paymentReference String?     @map("payment_reference")
+  cancelRequested  Boolean     @default(false) @map("cancel_requested")
+  version          Int         @default(0)
+  failureReason    String?     @map("failure_reason")
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  completedAt      DateTime?   @map("completed_at") @db.Timestamptz(3)
+
+  items          OrderItem[]
+  payment        Payment?
+  shipments      Shipment[]
+  events         OrderEvent[]
+  idempotencyKey IdempotencyKey?
+
+  @@index([customerId, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
+  @@map("orders")
+}
+
+model OrderItem {
+  id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId        String          @map("order_id") @db.Uuid
+  productId      String          @map("product_id") @db.Uuid
+  productName    String          @map("product_name")
+  productType    ProductType     @map("product_type")
+  quantity       Int
+  unitPriceMinor BigInt          @map("unit_price_minor")
+  lineTotalMinor BigInt          @map("line_total_minor")
+  status         OrderItemStatus @default(PENDING)
+  attempts       Int             @default(0)
+  fencingToken   BigInt          @default(0) @map("fencing_token")
+  lockedBy       String?         @map("locked_by")
+  leaseExpiresAt DateTime?       @map("lease_expires_at") @db.Timestamptz(3)
+  nextAttemptAt  DateTime?       @map("next_attempt_at") @db.Timestamptz(3)
+  lastError      String?         @map("last_error")
+  completedAt    DateTime?       @map("completed_at") @db.Timestamptz(3)
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  order        Order                 @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  product      Product               @relation(fields: [productId], references: [id], onDelete: Restrict)
+  reservation  InventoryReservation?
+  shipment     Shipment?
+  entitlement  DigitalEntitlement?
+  grant        SubscriptionGrant?
+  events       OrderEvent[]
+
+  @@unique([orderId, productId])
+  @@index([productId])
+  @@map("order_items")
+}
+
+model Payment {
+  id                    String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId               String        @unique @map("order_id") @db.Uuid
+  status                PaymentStatus @default(PENDING)
+  amountMinor           BigInt        @map("amount_minor")
+  currency              String        @db.Char(3)
+  providerReference     String        @unique @map("provider_reference")
+  providerTransactionId String?       @map("provider_transaction_id")
+  attempts              Int           @default(0)
+  failureReason         String?       @map("failure_reason")
+  succeededAt           DateTime?     @map("succeeded_at") @db.Timestamptz(3)
+  refundedAt            DateTime?     @map("refunded_at") @db.Timestamptz(3)
+  refundReference       String?       @map("refund_reference")
+  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([status])
+  @@map("payments")
+}
+
+/// State of the *simulated external* payment provider. Lives in the same database
+/// only for local convenience; the application treats it as a remote system.
+model SimulatedProviderCharge {
+  providerReference String   @id @map("provider_reference")
+  status            String
+  amountMinor       BigInt   @map("amount_minor")
+  currency          String   @db.Char(3)
+  lookupCount       Int      @default(0) @map("lookup_count")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("simulated_provider_charges")
+}
+
+model InventoryReservation {
+  id          String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderItemId String            @unique @map("order_item_id") @db.Uuid
+  productId   String            @map("product_id") @db.Uuid
+  quantity    Int
+  status      ReservationStatus @default(RESERVED)
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  releasedAt  DateTime?         @map("released_at") @db.Timestamptz(3)
+
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([productId])
+  @@map("inventory_reservations")
+}
+
+model Shipment {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderItemId    String         @unique @map("order_item_id") @db.Uuid
+  orderId        String         @map("order_id") @db.Uuid
+  status         ShipmentStatus @default(CREATED)
+  carrier        String         @default("SIM-EXPRESS")
+  trackingNumber String         @unique @map("tracking_number")
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  cancelledAt    DateTime?      @map("cancelled_at") @db.Timestamptz(3)
+
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  order     Order     @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@map("shipments")
+}
+
+model DigitalEntitlement {
+  id          String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderItemId String            @unique @map("order_item_id") @db.Uuid
+  customerId  String            @map("customer_id")
+  productId   String            @map("product_id") @db.Uuid
+  status      EntitlementStatus @default(ACTIVE)
+  accessKey   String            @unique @map("access_key")
+  grantedAt   DateTime          @default(now()) @map("granted_at") @db.Timestamptz(3)
+  revokedAt   DateTime?         @map("revoked_at") @db.Timestamptz(3)
+
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  product   Product   @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([customerId, productId])
+  @@map("digital_entitlements")
+}
+
+model Subscription {
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customerId       String             @map("customer_id")
+  productId        String             @map("product_id") @db.Uuid
+  status           SubscriptionStatus @default(ACTIVE)
+  currentPeriodEnd DateTime           @map("current_period_end") @db.Timestamptz(3)
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  product Product             @relation(fields: [productId], references: [id], onDelete: Restrict)
+  grants  SubscriptionGrant[]
+
+  @@unique([customerId, productId])
+  @@map("subscriptions")
+}
+
+/// Ledger of period extensions. UNIQUE(order_item_id) makes extension idempotent.
+model SubscriptionGrant {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderItemId    String    @unique @map("order_item_id") @db.Uuid
+  subscriptionId String    @map("subscription_id") @db.Uuid
+  days           Int
+  periodStart    DateTime  @map("period_start") @db.Timestamptz(3)
+  periodEnd      DateTime  @map("period_end") @db.Timestamptz(3)
+  appliedAt      DateTime  @default(now()) @map("applied_at") @db.Timestamptz(3)
+  revertedAt     DateTime? @map("reverted_at") @db.Timestamptz(3)
+
+  orderItem    OrderItem    @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+
+  @@index([subscriptionId])
+  @@map("subscription_grants")
+}
+
+model IdempotencyKey {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customerId  String   @map("customer_id")
+  key         String
+  requestHash String   @map("request_hash") @db.Char(64)
+  orderId     String?  @unique @map("order_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  order Order? @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@unique([customerId, key])
+  @@map("idempotency_keys")
+}
+
+model OutboxEvent {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  aggregateType String    @map("aggregate_type")
+  aggregateId   String    @map("aggregate_id") @db.Uuid
+  type          String
+  payload       Json
+  correlationId String    @map("correlation_id")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  availableAt   DateTime  @default(now()) @map("available_at") @db.Timestamptz(3)
+  publishedAt   DateTime? @map("published_at") @db.Timestamptz(3)
+  attempts      Int       @default(0)
+  lockedUntil   DateTime? @map("locked_until") @db.Timestamptz(3)
+  lastError     String?   @map("last_error")
+
+  @@map("outbox_events")
+}
+
+/// Consumer-side inbox: PK(consumer, message_id) makes handlers idempotent.
+model ProcessedMessage {
+  consumer    String
+  messageId   String   @map("message_id") @db.Uuid
+  processedAt DateTime @default(now()) @map("processed_at") @db.Timestamptz(3)
+
+  @@id([consumer, messageId])
+  @@index([processedAt])
+  @@map("processed_messages")
+}
+
+model OrderEvent {
+  id            BigInt    @id @default(autoincrement())
+  orderId       String    @map("order_id") @db.Uuid
+  orderItemId   String?   @map("order_item_id") @db.Uuid
+  type          String
+  data          Json?
+  correlationId String?   @map("correlation_id")
+  actor         String?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  order Order      @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  item  OrderItem? @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+
+  @@index([orderId, id])
+  @@map("order_events")
+}
