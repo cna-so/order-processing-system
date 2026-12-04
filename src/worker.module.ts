@@ -7,6 +7,8 @@ import { WorkerHttpServer } from './infrastructure/health/worker-http.server';
 import { LoggingModule } from './infrastructure/logging/logging.module';
 import { RabbitMqModule } from './infrastructure/rabbitmq/rabbitmq.module';
 import { RedisModule } from './infrastructure/redis/redis.module';
+import { MessagingModule } from './modules/messaging/messaging.module';
+import { PaymentsModule } from './modules/payments/payments.module';
 
 @Module({
   imports: [
@@ -17,6 +19,8 @@ import { RedisModule } from './infrastructure/redis/redis.module';
     RedisModule,
     RabbitMqModule,
     HealthModule,
+    MessagingModule,
+    PaymentsModule,
   ],
   providers: [WorkerHttpServer],
 })
