@@ -24,7 +24,8 @@ export async function createOrder(
   options: {
     status?: OrderStatus;
     cancelRequested?: boolean;
-    lines: { productId: string; quantity: number }[];
+    paymentReference?: string;
+    lines: { productId: string; quantity: number; type?: ProductType }[];
   },
 ) {
   const unit = 1000n;
@@ -36,11 +37,12 @@ export async function createOrder(
       totalMinor: total,
       status: options.status ?? 'FULFILLING',
       cancelRequested: options.cancelRequested ?? false,
+      ...(options.paymentReference !== undefined ? { paymentReference: options.paymentReference } : {}),
       items: {
         create: options.lines.map((l) => ({
           productId: l.productId,
           productName: 'Test product',
-          productType: 'PHYSICAL' as const,
+          productType: l.type ?? ('PHYSICAL' as const),
           quantity: l.quantity,
           unitPriceMinor: unit,
           lineTotalMinor: unit * BigInt(l.quantity),
