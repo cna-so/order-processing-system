@@ -1,1 +1,10 @@
-FULL REAL CODE from my previous message (registers CompensationService and CompensationConsumer, imports PaymentsModule).
+import { Module } from '@nestjs/common';
+import { PaymentsModule } from '../payments/payments.module';
+import { CompensationService } from './application/compensation.service';
+import { CompensationConsumer } from './infrastructure/compensation-consumer';
+
+@Module({
+  imports: [PaymentsModule],
+  providers: [CompensationService, CompensationConsumer],
+})
+export class CompensationModule {}
