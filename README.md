@@ -23,9 +23,9 @@ See `docs/architecture.md` for the full flow and `docs/api.openapi.yaml` for the
 ## Running
 
 ```bash
-npm install
-npm run build
-npm test
+pnpm install
+pnpm build
+pnpm test
 # integration tests need TEST_DATABASE_URL (a throwaway PostgreSQL database)
 ```
 
