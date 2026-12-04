@@ -1,1 +1,18 @@
-FULL REAL CODE from my previous message (exports PAYMENT_GATEWAY for CompensationModule).
+import { Module } from '@nestjs/common';
+import { PAYMENT_GATEWAY } from './application/ports/payment-gateway';
+import { PaymentProcessor } from './application/payment-processor';
+import { PaymentConsumers } from './infrastructure/payment-consumers';
+import { PaymentReconciliationSweeper } from './infrastructure/payment-reconciliation-sweeper';
+import { SimulatedPaymentGateway } from './infrastructure/simulated-payment-gateway';
+
+@Module({
+  providers: [
+    PaymentProcessor,
+    SimulatedPaymentGateway,
+    { provide: PAYMENT_GATEWAY, useExisting: SimulatedPaymentGateway },
+    PaymentConsumers,
+    PaymentReconciliationSweeper,
+  ],
+  exports: [PaymentProcessor, PAYMENT_GATEWAY],
+})
+export class PaymentsModule {}
