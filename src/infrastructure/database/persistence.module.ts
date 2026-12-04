@@ -1,0 +1,36 @@
+import { Global, Module } from '@nestjs/common';
+import { ORDER_QUERY_REPOSITORY } from '../../modules/orders/application/ports/order-query.repository';
+import { PrismaOrderQueryRepository } from '../../modules/orders/infrastructure/prisma-order-query.repository';
+import { PRODUCT_REPOSITORY } from '../../modules/products/application/ports/product.repository';
+import { PrismaProductRepository } from '../../modules/products/infrastructure/prisma-product.repository';
+import { CLOCK } from '../../shared/application/clock';
+import { ID_GENERATOR } from '../../shared/application/id-generator';
+import { UNIT_OF_WORK } from '../../shared/application/unit-of-work';
+import { SystemClock, UuidGenerator } from '../system/system-clock';
+import { PrismaUnitOfWork } from './prisma-unit-of-work';
+import { PrismaService } from './prisma.service';
+
+@Global()
+@Module({
+  providers: [
+    {
+      provide: UNIT_OF_WORK,
+      inject: [PrismaService],
+      useFactory: (prisma: PrismaService) => new PrismaUnitOfWork(prisma),
+    },
+    {
+      provide: PRODUCT_REPOSITORY,
+      inject: [PrismaService],
+      useFactory: (prisma: PrismaService) => new PrismaProductRepository(prisma),
+    },
+    {
+      provide: ORDER_QUERY_REPOSITORY,
+      inject: [PrismaService],
+      useFactory: (prisma: PrismaService) => new PrismaOrderQueryRepository(prisma),
+    },
+    { provide: CLOCK, useClass: SystemClock },
+    { provide: ID_GENERATOR, useClass: UuidGenerator },
+  ],
+  exports: [UNIT_OF_WORK, PRODUCT_REPOSITORY, ORDER_QUERY_REPOSITORY, CLOCK, ID_GENERATOR],
+})
+export class PersistenceModule {}
