@@ -2,109 +2,370 @@ openapi: 3.0.3
 info:
   title: Order Processing System
   version: 1.0.0
+  description: |
+    Asynchronous order processing. Orders are stored immediately (status PENDING); payment and
+    fulfillment run in worker processes. Poll GET /v1/orders/{id} or /events to follow progress.
+    The live, always-current contract is served by the running API at /docs-json.
+servers:
+  - url: http://localhost:3000
+tags:
+  - name: products
+  - name: orders
+  - name: health
 paths:
-  /v1/orders:
+  /v1/products:
     post:
-      summary: Create an order (idempotent)
-      parameters:
-        - name: Idempotency-Key
-          in: header
-          required: true
-          schema: { type: string, minLength: 1, maxLength: 128 }
+      tags: [products]
+      summary: Create a product (PHYSICAL products also get an inventory row)
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [customerId, items]
-              properties:
-                customerId: { type: string }
-                paymentReference: { type: string }
-                items:
-                  type: array
-                  items:
-                    type: object
-                    required: [productId, quantity]
-                    properties:
-                      productId: { type: string, format: uuid }
-                      quantity: { type: integer, minimum: 1 }
+            schema: { $ref: '#/components/schemas/CreateProduct' }
       responses:
-        '201': { description: Order created }
-        '200': { description: Idempotent replay }
-        '422': { description: Validation or idempotency-key reuse }
-        '429': { description: Rate limited }
+        '201': { description: Product created, content: { application/json: { schema: { $ref: '#/components/schemas/Product' } } } }
+        '400': { $ref: '#/components/responses/Error' }
     get:
-      summary: List orders
+      tags: [products]
+      summary: List products (keyset pagination)
       parameters:
-        - name: customerId
-          in: query
-          schema: { type: string }
-        - name: status
-          in: query
-          schema: { type: string }
-        - name: cursor
-          in: query
-          schema: { type: string }
+        - { name: type, in: query, schema: { $ref: '#/components/schemas/ProductType' } }
+        - { name: activeOnly, in: query, schema: { type: boolean, default: true } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, schema: { type: string } }
       responses:
-        '200': { description: Paginated orders }
+        '200':
+          description: Page of products
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Product' } }
+                  nextCursor: { type: string, nullable: true }
+  /v1/products/{id}:
+    get:
+      tags: [products]
+      summary: Get a product
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Product, content: { application/json: { schema: { $ref: '#/components/schemas/Product' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+  /v1/orders:
+    post:
+      tags: [orders]
+      summary: Create an order (idempotent)
+      description: Returns as soon as the order is stored. Totals are calculated by the server from product prices.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: '1-128 characters: letters, digits, _ . : -'
+          schema: { type: string, minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9_.:-]{1,128}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateOrder' }
+      responses:
+        '201': { description: Order created with status PENDING, content: { application/json: { schema: { $ref: '#/components/schemas/CreateOrderResponse' } } } }
+        '200':
+          description: Replay of an earlier identical request
+          headers:
+            Idempotency-Replayed: { schema: { type: string, example: 'true' } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/CreateOrderResponse' } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '422': { description: Idempotency key reused with a different request (confirm the exact status against the running API), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429':
+          description: Rate limit exceeded (30 per minute per customer, 120 per minute per IP)
+          headers:
+            Retry-After: { schema: { type: integer } }
+    get:
+      tags: [orders]
+      summary: List orders (keyset pagination, newest first)
+      parameters:
+        - { name: customerId, in: query, schema: { type: string, maxLength: 128 } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/OrderStatus' } }
+        - { name: createdFrom, in: query, description: Inclusive lower bound, schema: { type: string, format: date-time } }
+        - { name: createdTo, in: query, description: Exclusive upper bound, schema: { type: string, format: date-time } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Page of order summaries
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/OrderSummary' } }
+                  nextCursor: { type: string, nullable: true }
   /v1/orders/{id}:
     get:
-      summary: Get an order
+      tags: [orders]
+      summary: Get an order with items, payment, shipments and entitlements
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
-        '200': { description: Order with items, payment, shipments, entitlements }
-        '404': { description: Not found }
+        '200': { description: Order, content: { application/json: { schema: { $ref: '#/components/schemas/OrderView' } } } }
+        '404': { $ref: '#/components/responses/Error' }
   /v1/orders/{id}/events:
     get:
-      summary: Order event history
+      tags: [orders]
+      summary: Order event history, oldest first
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: afterId, in: query, description: Return events with an id greater than this value, schema: { type: string, pattern: '^\d{1,18}$' } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
       responses:
-        '200': { description: Events, oldest first }
+        '200':
+          description: Events
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/OrderEvent' } }
   /v1/orders/{id}/cancel:
     post:
+      tags: [orders]
       summary: Cancel an order
+      description: PENDING and PAYMENT_FAILED cancel immediately (200). Otherwise cancellation is requested (202) and compensation runs asynchronously.
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
-        '200': { description: Cancelled }
-        '202': { description: Cancellation requested; compensation runs asynchronously }
-        '409': { description: Cannot cancel }
+        '200': { description: Cancelled, content: { application/json: { schema: { $ref: '#/components/schemas/CancelResponse' } } } }
+        '202': { description: Cancellation requested, content: { application/json: { schema: { $ref: '#/components/schemas/CancelResponse' } } } }
+        '409': { $ref: '#/components/responses/Error' }
   /v1/orders/{id}/retry:
     post:
+      tags: [orders]
       summary: Retry a failed order
+      description: PAYMENT_FAILED charges again under a new provider reference. FAILED and PARTIALLY_FULFILLED reset failed items and continue.
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
-        '202': { description: Retry scheduled }
-        '409': { description: Not retryable }
+        '202':
+          description: Retry scheduled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  order: { $ref: '#/components/schemas/Order' }
+                  retriedItemIds: { type: array, items: { type: string, format: uuid } }
+                  retriedPayment: { type: boolean }
+        '409': { $ref: '#/components/responses/Error' }
   /v1/orders/{id}/items/{itemId}/retry:
     post:
+      tags: [orders]
       summary: Retry one failed item
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
-        - name: itemId
-          in: path
-          required: true
-          schema: { type: string, format: uuid }
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: itemId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
-        '202': { description: Item retry scheduled }
-        '404': { description: Unknown item }
-        '409': { description: Item not retryable }
+        '202':
+          description: Item retry scheduled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  order: { $ref: '#/components/schemas/Order' }
+                  retriedItemIds: { type: array, items: { type: string, format: uuid } }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /health/live:
+    get:
+      tags: [health]
+      summary: Liveness (outside the /v1 prefix)
+      responses:
+        '200': { description: Process is running, content: { application/json: { schema: { type: object, properties: { status: { type: string, example: ok } } } } } }
+  /health/ready:
+    get:
+      tags: [health]
+      summary: Readiness (outside the /v1 prefix)
+      description: PostgreSQL and RabbitMQ are required. Redis loss reports degraded, not down.
+      responses:
+        '200': { description: ok or degraded, content: { application/json: { schema: { $ref: '#/components/schemas/Readiness' } } } }
+        '503': { description: A required dependency is down, content: { application/json: { schema: { $ref: '#/components/schemas/Readiness' } } } }
+components:
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    ProductType: { type: string, enum: [DIGITAL, SUBSCRIPTION, PHYSICAL] }
+    OrderStatus:
+      type: string
+      enum: [PENDING, PAYMENT_PROCESSING, PAYMENT_UNKNOWN, PAID, FULFILLING, COMPLETED, PARTIALLY_FULFILLED, PAYMENT_FAILED, FAILED, CANCELLED]
+    OrderItemStatus:
+      type: string
+      enum: [PENDING, PROCESSING, COMPLETED, FAILED, CANCELLED, COMPENSATED]
+    Money:
+      type: object
+      properties:
+        amountMinor: { type: string, example: '1999', description: Integer minor units as a string }
+        currency: { type: string, example: USD }
+    CreateProduct:
+      type: object
+      required: [sku, name, type, priceMinor, currency]
+      properties:
+        sku: { type: string, maxLength: 64 }
+        name: { type: string, maxLength: 200 }
+        type: { $ref: '#/components/schemas/ProductType' }
+        priceMinor: { type: integer, minimum: 0, example: 1999 }
+        currency: { type: string, minLength: 3, maxLength: 3, example: USD }
+        subscriptionDays: { type: integer, minimum: 1, maximum: 3650, description: Required for SUBSCRIPTION, forbidden otherwise }
+        digitalMetadata: { type: object, additionalProperties: true }
+        initialStock: { type: integer, minimum: 0, description: PHYSICAL only, defaults to 0 }
+    Product:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        sku: { type: string }
+        name: { type: string }
+        type: { $ref: '#/components/schemas/ProductType' }
+        price: { $ref: '#/components/schemas/Money' }
+        subscriptionDays: { type: integer, nullable: true }
+        digitalMetadata: { type: object, nullable: true, additionalProperties: true }
+        active: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    CreateOrder:
+      type: object
+      required: [customerId, items]
+      properties:
+        customerId: { type: string, minLength: 1, maxLength: 128, example: cust-123 }
+        paymentReference:
+          type: string
+          maxLength: 128
+          description: 'Payment simulator: a reference containing FAIL is declined, TIMEOUT loses the provider response, both together lose a declined response (case-insensitive).'
+        items:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            required: [productId, quantity]
+            properties:
+              productId: { type: string, format: uuid }
+              quantity: { type: integer, minimum: 1, maximum: 1000 }
+    Order:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        customerId: { type: string }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        total: { $ref: '#/components/schemas/Money' }
+        paymentReference: { type: string, nullable: true }
+        cancelRequested: { type: boolean }
+        failureReason: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        completedAt: { type: string, format: date-time, nullable: true }
+    OrderItem:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        productId: { type: string, format: uuid }
+        productName: { type: string }
+        productType: { $ref: '#/components/schemas/ProductType' }
+        quantity: { type: integer }
+        unitPrice: { $ref: '#/components/schemas/Money' }
+        lineTotal: { $ref: '#/components/schemas/Money' }
+        status: { $ref: '#/components/schemas/OrderItemStatus' }
+        attempts: { type: integer }
+        lastError: { type: string, nullable: true }
+        nextAttemptAt: { type: string, format: date-time, nullable: true }
+        completedAt: { type: string, format: date-time, nullable: true }
+    Payment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string }
+        amount: { $ref: '#/components/schemas/Money' }
+        attempts: { type: integer }
+        providerReference: { type: string, nullable: true }
+        providerTransactionId: { type: string, nullable: true }
+        failureReason: { type: string, nullable: true }
+        succeededAt: { type: string, format: date-time, nullable: true }
+        refundedAt: { type: string, format: date-time, nullable: true }
+    Shipment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        orderItemId: { type: string, format: uuid }
+        status: { type: string }
+        carrier: { type: string }
+        trackingNumber: { type: string }
+        createdAt: { type: string, format: date-time }
+    Entitlement:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        orderItemId: { type: string, format: uuid }
+        status: { type: string }
+        grantedAt: { type: string, format: date-time }
+    OrderView:
+      allOf:
+        - { $ref: '#/components/schemas/Order' }
+        - type: object
+          properties:
+            items: { type: array, items: { $ref: '#/components/schemas/OrderItem' } }
+            payment: { allOf: [{ $ref: '#/components/schemas/Payment' }], nullable: true }
+            shipments: { type: array, items: { $ref: '#/components/schemas/Shipment' } }
+            entitlements: { type: array, items: { $ref: '#/components/schemas/Entitlement' } }
+    CreateOrderResponse:
+      type: object
+      properties:
+        order: { $ref: '#/components/schemas/Order' }
+        items: { type: array, items: { $ref: '#/components/schemas/OrderItem' } }
+    OrderSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        customerId: { type: string }
+        status: { $ref: '#/components/schemas/OrderStatus' }
+        total: { $ref: '#/components/schemas/Money' }
+        itemCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    OrderEvent:
+      type: object
+      properties:
+        id: { type: string, description: Monotonic id as a string }
+        orderItemId: { type: string, format: uuid, nullable: true }
+        type: { type: string, example: PAYMENT_SUCCEEDED }
+        data: { type: object, additionalProperties: true }
+        correlationId: { type: string, nullable: true }
+        actor: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+    CancelResponse:
+      type: object
+      properties:
+        outcome: { type: string }
+        order: { $ref: '#/components/schemas/Order' }
+    Readiness:
+      type: object
+      properties:
+        status: { type: string, enum: [ok, degraded, down] }
+        checks:
+          type: object
+          properties:
+            postgres: { type: string, enum: [up, down] }
+            redis: { type: string, enum: [up, down] }
+            rabbitmq: { type: string, enum: [up, down] }
+    Error:
+      type: object
+      properties:
+        statusCode: { type: integer }
+        error: { type: string }
+        code: { type: string, example: VALIDATION_FAILED }
+        message: { type: string }
+        details: {}
+        path: { type: string }
+        correlationId: { type: string }
+        timestamp: { type: string, format: date-time }
