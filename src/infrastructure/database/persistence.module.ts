@@ -1,4 +1,6 @@
 import { Global, Module } from '@nestjs/common';
+import { ORDER_EVENT_REPOSITORY } from '../../modules/events/application/ports/order-event.tokens';
+import { PrismaOrderEventRepository } from '../../modules/events/infrastructure/prisma-order-event.repository';
 import { ORDER_QUERY_REPOSITORY } from '../../modules/orders/application/ports/order-query.repository';
 import { PrismaOrderQueryRepository } from '../../modules/orders/infrastructure/prisma-order-query.repository';
 import { PRODUCT_REPOSITORY } from '../../modules/products/application/ports/product.repository';
@@ -28,9 +30,21 @@ import { PrismaService } from './prisma.service';
       inject: [PrismaService],
       useFactory: (prisma: PrismaService) => new PrismaOrderQueryRepository(prisma),
     },
+    {
+      provide: ORDER_EVENT_REPOSITORY,
+      inject: [PrismaService],
+      useFactory: (prisma: PrismaService) => new PrismaOrderEventRepository(prisma),
+    },
     { provide: CLOCK, useClass: SystemClock },
     { provide: ID_GENERATOR, useClass: UuidGenerator },
   ],
-  exports: [UNIT_OF_WORK, PRODUCT_REPOSITORY, ORDER_QUERY_REPOSITORY, CLOCK, ID_GENERATOR],
+  exports: [
+    UNIT_OF_WORK,
+    PRODUCT_REPOSITORY,
+    ORDER_QUERY_REPOSITORY,
+    ORDER_EVENT_REPOSITORY,
+    CLOCK,
+    ID_GENERATOR,
+  ],
 })
 export class PersistenceModule {}
