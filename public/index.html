@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>Order Processing - Test Console</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--bd:#dfe3e8;--tx:#1b2430;--mu:#667085;--pr:#2447c8;--ok:#13795b;--wa:#b26a00;--er:#c0262d}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+header{display:flex;align-items:center;gap:14px;padding:10px 20px;background:var(--card);border-bottom:1px solid var(--bd);flex-wrap:wrap}
+header h1{font-size:16px;margin:0}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav a{padding:6px 10px;border-radius:6px;color:var(--mu);text-decoration:none}
+nav a.on{background:#e8edff;color:var(--pr);font-weight:600}
+.sp{flex:1}
+#links a{margin-left:10px;color:var(--pr);font-size:12px}
+main{max-width:1150px;margin:20px auto;padding:0 16px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:14px;margin-bottom:14px;overflow-x:auto}
+.card h2{font-size:14px;margin:0 0 10px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:8px}
+label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mu)}
+input,select,textarea,button{font:inherit}
+input,select,textarea{padding:6px 8px;border:1px solid var(--bd);border-radius:6px;background:#fff;color:var(--tx)}
+textarea{font-family:ui-monospace,Menlo,monospace;font-size:12px;width:100%;min-height:70px}
+button{padding:6px 12px;border-radius:6px;border:1px solid var(--bd);background:#fff;cursor:pointer}
+button.p{background:var(--pr);border-color:var(--pr);color:#fff}
+button.d{color:var(--er);border-color:#f0c4c6}
+button:disabled{opacity:.5;cursor:not-allowed}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--bd);vertical-align:top}
+th{font-size:12px;color:var(--mu);font-weight:600;white-space:nowrap}
+code,pre{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+pre{background:#f1f3f6;border-radius:6px;padding:8px;overflow:auto;max-height:320px;margin:6px 0 0}
+.b{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;background:#eceff3;color:var(--mu)}
+.b.ok{background:#dcf5ec;color:var(--ok)}.b.wa{background:#fdeccf;color:var(--wa)}.b.er{background:#fbdcdd;color:var(--er)}.b.in{background:#e1e8ff;color:var(--pr)}
+.mu{color:var(--mu)}
+.inl{flex-direction:row;align-items:center;gap:6px}
+#toast{position:fixed;right:16px;bottom:16px;max-width:420px;z-index:9}
+#toast div{background:#1b2430;color:#fff;padding:8px 12px;border-radius:6px;margin-top:6px}
+</style>
+</head>
+<body>
+<header><h1>Order Processing Test Console</h1><nav></nav><span class='sp'></span><span id='health' class='b'>checking...</span><span id='links'></span></header>
+<main id='view'></main>
+<div id='toast'></div>
+<script>
+(function(){
+const $=(s,el)=>(el||document).querySelector(s);
+const h=(tag,attrs,...kids)=>{const e=document.createElement(tag);for(const [k,v] of Object.entries(attrs||{})){if(k==='class')e.className=v;else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else if(v===true)e.setAttribute(k,'');else if(v!==false&&v!=null)e.setAttribute(k,v)}for(const kid of kids.flat(Infinity)){if(kid==null||kid===false)continue;e.append(kid instanceof Node?kid:document.createTextNode(String(kid)))}return e};
+const TERMINAL=['COMPLETED','PARTIALLY_FULFILLED','PAYMENT_FAILED','FAILED','CANCELLED'];
+const STATUSES=['PENDING','PAYMENT_PROCESSING','PAYMENT_UNKNOWN','PAID','FULFILLING','COMPLETED','PARTIALLY_FULFILLED','PAYMENT_FAILED','FAILED','CANCELLED'];
+const PRESETS=[['No reference (payment succeeds)',''],['FAIL (declined)','FAIL'],['TIMEOUT (provider response lost)','TIMEOUT'],['FAIL-TIMEOUT (declined, response lost)','FAIL-TIMEOUT']];
+const CLS={COMPLETED:'ok',PARTIALLY_FULFILLED:'wa',PAYMENT_UNKNOWN:'wa',COMPENSATED:'wa',FAILED:'er',PAYMENT_FAILED:'er',PAID:'in',FULFILLING:'in',PROCESSING:'in',PAYMENT_PROCESSING:'in'};
+const badge=s=>h('span',{class:'b '+(CLS[s]||'')},s);
+const sid=s=>s?String(s).slice(0,8):'-';
+const when=s=>s?new Date(s).toLocaleString():'-';
+const money=m=>{if(!m)return '-';const v=BigInt(m.amountMinor);return `${v/100n}.${String(v%100n).padStart(2,'0')} ${m.currency}`};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const newKey=()=>(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));
+let timers=[];const clearTimers=()=>{timers.forEach(clearInterval);timers=[]};
+
+async function api(method,path,body,headers){const t0=performance.now();const init={method,headers:Object.assign({},body!==undefined?{'Content-Type':'application/json'}:{},headers||{})};if(body!==undefined)init.body=JSON.stringify(body);const res=await fetch(path,init);const text=await res.text();let data=null;try{data=text?JSON.parse(text):null}catch{data=text}return{ok:res.ok,status:res.status,data,headers:Object.fromEntries(res.headers.entries()),ms:Math.round(performance.now()-t0)}}
+function toast(m){const d=h('div',{},m);$('#toast').append(d);setTimeout(()=>d.remove(),4500)}
+const resultBox=r=>h('div',{},h('div',{class:'row'},h('span',{class:'b '+(r.ok?'ok':'er')},'HTTP '+r.status),r.headers['idempotency-replayed']?h('span',{class:'b wa'},'Idempotency-Replayed'):null,r.headers['retry-after']?h('span',{class:'b wa'},'Retry-After '+r.headers['retry-after']+'s'):null,h('span',{class:'mu'},r.ms+' ms')),h('pre',{},typeof r.data==='string'?r.data:JSON.stringify(r.data,null,2)));
+const fail=e=>e&&e.status!==undefined?resultBox(e):h('div',{class:'card'},'Request failed: '+(e&&e.message||e));
+const card=(title,...kids)=>h('div',{class:'card'},title?h('h2',{},title):null,...kids);
+const fld=(l,el)=>h('label',{},l,el);
+const tbl=(cols,rows)=>rows&&rows.length?h('table',{},h('thead',{},h('tr',{},...cols.map(c=>h('th',{},c[0])))),h('tbody',{},...rows.map(r=>h('tr',{},...cols.map(c=>h('td',{},c[1](r))))))):h('span',{class:'mu'},'Nothing to show');
+const idc=id=>h('code',{title:id,style:'cursor:pointer',onclick:()=>{if(navigator.clipboard)navigator.clipboard.writeText(id);toast('Copied '+id)}},sid(id));
+const orderLink=id=>h('a',{href:'#/orders/'+id},sid(id));
+async function allProducts(){const out=[];let cursor=null;for(let i=0;i<20;i++){const q=new URLSearchParams({limit:'100',activeOnly:'true'});if(cursor)q.set('cursor',cursor);const r=await api('GET','/v1/products?'+q);if(!r.ok)throw r;out.push(...r.data.items);cursor=r.data.nextCursor;if(!cursor)break}return out}
+const stockText=p=>p.type!=='PHYSICAL'?'-':p.stock?`${p.stock.available} available (${p.stock.reserved} reserved, ${p.stock.onHand} on hand)`:'not returned by this API version';
+
+function viewProducts(root){
+  let cursor=null,items=[];
+  const type=h('select',{onchange:()=>load(true)},h('option',{value:''},'All types'),...['DIGITAL','SUBSCRIPTION','PHYSICAL'].map(t=>h('option',{value:t},t)));
+  const active=h('input',{type:'checkbox',checked:true,onchange:()=>load(true)});
+  const list=h('div'),more=h('button',{hidden:true,onclick:()=>load(false)},'Load more'),out=h('div');
+  const detail=p=>p.type==='PHYSICAL'?stockText(p):p.type==='SUBSCRIPTION'?p.subscriptionDays+' days':p.digitalMetadata?JSON.stringify(p.digitalMetadata):'';
+  async function load(reset){
+    if(reset){cursor=null;items=[]}
+    const q=new URLSearchParams({limit:'50',activeOnly:String(active.checked)});
+    if(type.value)q.set('type',type.value);
+    if(cursor)q.set('cursor',cursor);
+    const r=await api('GET','/v1/products?'+q);
+    if(!r.ok){list.replaceChildren(resultBox(r));return}
+    items.push(...r.data.items);cursor=r.data.nextCursor;more.hidden=!cursor;
+    list.replaceChildren(tbl([['Name',p=>p.name],['SKU',p=>h('code',{},p.sku)],['Type',p=>h('span',{class:'b'},p.type)],['Price',p=>money(p.price)],['Stock / details',detail],['Active',p=>p.active?'yes':'no'],['ID',p=>idc(p.id)]],items));
+  }
+  const f={sku:h('input'),name:h('input'),type:h('select',{},...['PHYSICAL','DIGITAL','SUBSCRIPTION'].map(t=>h('option',{value:t},t))),price:h('input',{type:'number',min:'0',value:'1999',style:'width:110px'}),cur:h('input',{value:'USD',style:'width:70px'}),days:h('input',{type:'number',min:'1',value:'30',style:'width:80px'}),stock:h('input',{type:'number',min:'0',value:'25',style:'width:80px'}),meta:h('textarea',{placeholder:'optional digitalMetadata as JSON'})};
+  async function create(){
+    const b={sku:f.sku.value.trim(),name:f.name.value.trim(),type:f.type.value,priceMinor:Number(f.price.value),currency:f.cur.value.trim().toUpperCase()};
+    if(b.type==='SUBSCRIPTION')b.subscriptionDays=Number(f.days.value);
+    if(b.type==='PHYSICAL'&&f.stock.value!=='')b.initialStock=Number(f.stock.value);
+    if(f.meta.value.trim()){try{b.digitalMetadata=JSON.parse(f.meta.value)}catch{toast('digitalMetadata is not valid JSON');return}}
+    const r=await api('POST','/v1/products',b);
+    out.replaceChildren(resultBox(r));
+    if(r.ok){toast('Product created');load(true)}
+  }
+  root.append(
+    card('Products',h('div',{class:'row'},fld('Type',type),h('label',{class:'inl'},active,'Active only'),h('button',{onclick:()=>load(true)},'Refresh')),list,more),
+    card('Create product',h('div',{class:'row'},fld('SKU',f.sku),fld('Name',f.name),fld('Type',f.type),fld('Price (minor units)',f.price),fld('Currency',f.cur),fld('Subscription days',f.days),fld('Initial stock',f.stock)),fld('Digital metadata',f.meta),h('div',{class:'row',style:'margin-top:8px'},h('button',{class:'p',onclick:create},'Create product')),out)
+  );
+  f.sku.value='SKU-'+Math.random().toString(36).slice(2,8).toUpperCase();
+  load(true);
+}
+
+async function viewNew(root){
+  const products=await allProducts();
+  const rows=h('div'),out=h('div'),hist=h('div'),history=[];
+  const cust=h('input',{value:'cust-'+Math.random().toString(36).slice(2,8)});
+  const ref=h('input',{placeholder:'optional'});
+  const preset=h('select',{onchange:()=>{ref.value=preset.value}},...PRESETS.map(p=>h('option',{value:p[1]},p[0])));
+  const key=h('input',{value:newKey(),style:'width:340px;font-family:monospace'});
+  function addRow(){
+    const sel=h('select',{},h('option',{value:''},'Select product...'),...products.map(p=>h('option',{value:p.id},`${p.name} (${p.type}, ${money(p.price)})${p.stock?' stock '+p.stock.available:''}`)));
+    const qty=h('input',{type:'number',min:'1',max:'1000',value:'1',style:'width:80px'});
+    const row=h('div',{class:'row'},sel,qty,h('button',{onclick:()=>row.remove()},'Remove'));
+    row.get=()=>({productId:sel.value,quantity:Number(qty.value)});
+    rows.append(row);
+  }
+  function show(){
+    out.replaceChildren(resultBox(history[0].r));
+    hist.replaceChildren(tbl([['Time',x=>x.at.toLocaleTimeString()],['Idempotency-Key',x=>h('code',{},x.key)],['HTTP',x=>x.r.status],['Replayed',x=>x.r.headers['idempotency-replayed']||'-'],['Order',x=>x.r.data&&x.r.data.order?orderLink(x.r.data.order.id):(x.r.data&&x.r.data.code)||'-']],history));
+  }
+  async function submit(times){
+    const items=[...rows.children].map(r=>r.get()).filter(i=>i.productId);
+    if(!items.length){toast('Add at least one item');return}
+    const body={customerId:cust.value.trim(),items};
+    if(ref.value.trim())body.paymentReference=ref.value.trim();
+    for(let i=0;i<times;i++){const r=await api('POST','/v1/orders',body,{'Idempotency-Key':key.value.trim()});history.unshift({r,key:key.value.trim(),at:new Date()})}
+    show();
+  }
+  root.append(card('Create order',
+    h('div',{class:'row'},fld('Customer ID',cust),fld('Payment scenario',preset),fld('Payment reference',ref)),
+    h('div',{class:'mu'},'Items (up to 50 lines)'),rows,
+    h('div',{class:'row'},h('button',{onclick:addRow},'Add item')),
+    h('div',{class:'row'},fld('Idempotency-Key',key),h('button',{onclick:()=>{key.value=newKey()}},'New key')),
+    h('div',{class:'row'},h('button',{class:'p',onclick:()=>submit(1)},'Create order'),h('button',{onclick:()=>submit(2)},'Send twice with same key (expect 201 then 200)'),h('span',{class:'mu'},'Same key with a different body returns 422. Rate limit: 30 per minute per customer.'))),
+    card('Last response',out),card('This session',hist));
+  addRow();
+}
+
+function viewOrders(root){
+  let cursor=null,items=[];
+  const cust=h('input',{placeholder:'customerId'}),status=h('select',{},h('option',{value:''},'Any status'),...STATUSES.map(s=>h('option',{value:s},s))),from=h('input',{type:'datetime-local'}),to=h('input',{type:'datetime-local'});
+  const open=h('input',{placeholder:'order UUID',style:'width:300px;font-family:monospace'});
+  const list=h('div'),more=h('button',{hidden:true,onclick:()=>load(false)},'Load more');
+  const auto=h('input',{type:'checkbox',onchange:()=>{clearTimers();if(auto.checked)timers.push(setInterval(()=>{if(!document.hidden)load(true)},4000))}});
+  async function load(reset){
+    if(reset){cursor=null;items=[]}
+    const q=new URLSearchParams({limit:'25'});
+    if(cust.value.trim())q.set('customerId',cust.value.trim());
+    if(status.value)q.set('status',status.value);
+    if(from.value)q.set('createdFrom',new Date(from.value).toISOString());
+    if(to.value)q.set('createdTo',new Date(to.value).toISOString());
+    if(cursor)q.set('cursor',cursor);
+    const r=await api('GET','/v1/orders?'+q);
+    if(!r.ok){list.replaceChildren(resultBox(r));return}
+    items.push(...r.data.items);cursor=r.data.nextCursor;more.hidden=!cursor;
+    list.replaceChildren(tbl([['Order',o=>orderLink(o.id)],['Customer',o=>o.customerId],['Status',o=>badge(o.status)],['Items',o=>o.itemCount],['Total',o=>money(o.total)],['Created',o=>when(o.createdAt)],['Updated',o=>when(o.updatedAt)]],items));
+  }
+  root.append(card('Filters',h('div',{class:'row'},fld('Customer',cust),fld('Status',status),fld('Created from',from),fld('Created to',to),h('button',{class:'p',onclick:()=>load(true)},'Search'),h('label',{class:'inl'},auto,'Auto-refresh every 4s')),h('div',{class:'row'},fld('Open by id',open),h('button',{onclick:()=>{if(open.value.trim())location.hash='#/orders/'+open.value.trim()}},'Open'))),card('Orders (newest first)',list,more));
+  load(true);
+}
+
+function viewOrder(root,id){
+  const box=h('div'),actOut=h('div');root.append(box,actOut);
+  let poll=null,hold=0;
+  const stop=()=>{if(poll){clearInterval(poll);poll=null}};
+  const start=()=>{stop();poll=setInterval(()=>{if(!document.hidden)load()},2000);timers.push(poll)};
+  async function load(){
+    const [o,e]=await Promise.all([api('GET','/v1/orders/'+id),api('GET','/v1/orders/'+id+'/events?limit=100')]);
+    if(!o.ok){box.replaceChildren(resultBox(o));stop();return}
+    draw(o.data,e.ok?e.data.items:[],o.ms);
+    if(TERMINAL.includes(o.data.status)&&Date.now()>hold)stop();
+  }
+  async function act(label,path){
+    const r=await api('POST',path);
+    toast(label+': HTTP '+r.status);
+    actOut.replaceChildren(card(label,resultBox(r)));
+    hold=Date.now()+8000;start();load();
+  }
+  function draw(d,events,ms){
+    const auto=h('input',{type:'checkbox',checked:!!poll,onchange:ev=>ev.target.checked?start():stop()});
+    const itemCols=[['Item',i=>idc(i.id)],['Product',i=>i.productName],['Type',i=>i.productType],['Qty',i=>i.quantity],['Line total',i=>money(i.lineTotal)],['Status',i=>badge(i.status)],['Attempts',i=>i.attempts],['Last error',i=>i.lastError||'-'],['Next attempt',i=>when(i.nextAttemptAt)],['',i=>i.status==='FAILED'?h('button',{onclick:()=>act('Retry item','/v1/orders/'+id+'/items/'+i.id+'/retry')},'Retry item'):null]];
+    box.replaceChildren(
+      card(null,
+        h('div',{class:'row'},h('b',{},'Order'),h('code',{},d.id),badge(d.status),d.cancelRequested?h('span',{class:'b wa'},'cancel requested'):null,h('span',{class:'mu'},ms+' ms')),
+        h('div',{class:'mu'},`Customer ${d.customerId} | Total ${money(d.total)} | Payment reference ${d.paymentReference||'-'}`),
+        h('div',{class:'mu'},`Created ${when(d.createdAt)} | Updated ${when(d.updatedAt)} | Completed ${when(d.completedAt)}`),
+        d.failureReason?h('div',{},h('span',{class:'b er'},d.failureReason)):null,
+        h('div',{class:'row',style:'margin-top:10px'},h('button',{onclick:load},'Refresh'),h('label',{class:'inl'},auto,'Auto-refresh every 2s'),h('button',{onclick:()=>act('Retry order','/v1/orders/'+id+'/retry')},'Retry order'),h('button',{class:'d',onclick:()=>act('Cancel order','/v1/orders/'+id+'/cancel')},'Cancel order'))),
+      card('Items',tbl(itemCols,d.items)),
+      card('Payment',d.payment?tbl([['Status',p=>badge(p.status)],['Amount',p=>money(p.amount)],['Attempts',p=>p.attempts],['Provider reference',p=>p.providerReference||'-'],['Transaction',p=>p.providerTransactionId||'-'],['Failure',p=>p.failureReason||'-'],['Succeeded',p=>when(p.succeededAt)],['Refunded',p=>when(p.refundedAt)]],[d.payment]):h('span',{class:'mu'},'No payment yet')),
+      card('Shipments (physical items)',tbl([['Shipment',s=>idc(s.id)],['Item',s=>idc(s.orderItemId)],['Status',s=>badge(s.status)],['Carrier',s=>s.carrier],['Tracking',s=>s.trackingNumber],['Created',s=>when(s.createdAt)]],d.shipments)),
+      card('Entitlements (digital and subscription items)',tbl([['Entitlement',x=>idc(x.id)],['Item',x=>idc(x.orderItemId)],['Status',x=>badge(x.status)],['Granted',x=>when(x.grantedAt)]],d.entitlements)),
+      card('Event timeline (oldest first)',tbl([['#',e=>e.id],['Time',e=>when(e.createdAt)],['Type',e=>h('b',{},e.type)],['Item',e=>e.orderItemId?idc(e.orderItemId):'-'],['Actor',e=>e.actor||'-'],['Correlation',e=>e.correlationId?idc(e.correlationId):'-'],['Data',e=>h('code',{},JSON.stringify(e.data))]],events)),
+      h('details',{},h('summary',{},'Raw order JSON'),h('pre',{},JSON.stringify(d,null,2)))
+    );
+  }
+  start();load();
+}
+
+async function viewLab(root){
+  const products=(await allProducts()).filter(p=>p.type==='PHYSICAL');
+  if(!products.length){root.append(card('Concurrency lab',h('span',{},'Create an active PHYSICAL product with limited stock first.')));return}
+  const sel=h('select',{onchange:fill},...products.map(p=>h('option',{value:p.id},p.name+(p.stock?' (available '+p.stock.available+')':''))));
+  const qty=h('input',{type:'number',value:'1',min:'1',style:'width:80px'}),count=h('input',{type:'number',value:'10',min:'1',max:'100',style:'width:80px'});
+  const uniq=h('input',{type:'checkbox',checked:true}),ref=h('input',{placeholder:'optional'}),before=h('input',{type:'number',placeholder:'unknown',style:'width:110px'});
+  const out=h('div'),run=h('button',{class:'p',onclick:go},'Run');
+  function fill(){const p=products.find(x=>x.id===sel.value);before.value=p&&p.stock?String(p.stock.available):''}
+  async function go(){
+    run.disabled=true;
+    const n=Math.min(100,Math.max(1,Number(count.value)||1)),q=Math.max(1,Number(qty.value)||1),id='lab-'+Date.now().toString(36);
+    const b0=before.value===''?null:Number(before.value);
+    const sum=h('div',{class:'row'}),table=h('div'),verdict=h('div');
+    out.replaceChildren(h('div',{class:'mu'},'Sending '+n+' concurrent requests...'),sum,verdict,table);
+    const res=await Promise.all([...Array(n)].map((_,i)=>{
+      const body={customerId:uniq.checked?id+'-'+i:id,items:[{productId:sel.value,quantity:q}]};
+      if(ref.value.trim())body.paymentReference=ref.value.trim();
+      return api('POST','/v1/orders',body,{'Idempotency-Key':id+'-'+i}).catch(e=>({status:0,ok:false,data:String(e),headers:{},ms:0}));
+    }));
+    const rows=res.map((r,i)=>({i,http:r.status,orderId:r.ok&&r.data&&r.data.order?r.data.order.id:null,status:r.ok&&r.data&&r.data.order?r.data.order.status:(r.data&&r.data.code)||'HTTP '+r.status}));
+    const draw=()=>{
+      const c=f=>rows.filter(f).length;
+      sum.replaceChildren(h('span',{class:'b'},'accepted '+c(r=>r.orderId)),h('span',{class:'b wa'},'rate limited '+c(r=>r.http===429)),h('span',{class:'b ok'},'completed '+c(r=>r.status==='COMPLETED')),h('span',{class:'b er'},'failed or other terminal '+c(r=>r.orderId&&TERMINAL.includes(r.status)&&r.status!=='COMPLETED')),h('span',{class:'b in'},'in progress '+c(r=>r.orderId&&!TERMINAL.includes(r.status))));
+      table.replaceChildren(tbl([['#',r=>r.i],['HTTP',r=>r.http],['Order',r=>r.orderId?orderLink(r.orderId):'-'],['Status',r=>badge(r.status)]],rows));
+    };
+    const deadline=Date.now()+90000;
+    while(Date.now()<deadline){
+      draw();
+      const openRows=rows.filter(r=>r.orderId&&!TERMINAL.includes(r.status));
+      if(!openRows.length)break;
+      await sleep(1500);
+      await Promise.all(openRows.map(async r=>{const o=await api('GET','/v1/orders/'+r.orderId);if(o.ok)r.status=o.data.status}));
+    }
+    draw();
+    const units=rows.filter(r=>r.status==='COMPLETED').length*q;
+    const p=await api('GET','/v1/products/'+sel.value);
+    const after=p.ok&&p.data.stock?p.data.stock:null;
+    const lines=[h('span',{},`${units} unit(s) in completed orders.`)];
+    if(b0!==null)lines.push(h('span',{class:'b '+(units>b0?'er':'ok')},units>b0?'OVERSOLD: more units sold than stock before the run':'No oversell: sold '+units+' of '+b0+' available'));
+    if(after)lines.push(h('span',{class:'mu'},`Stock now: ${after.available} available, ${after.reserved} reserved, ${after.onHand} on hand`));
+    verdict.replaceChildren(h('div',{class:'row'},...lines));
+    run.disabled=false;
+  }
+  root.append(card('Concurrency lab: race for limited stock',
+    h('div',{class:'mu'},'Fires N parallel orders for one physical product, follows them to a final status and checks that completed units never exceed the stock you started with. Keep N at 100 or less (120 requests per minute per IP limit). Orders that cannot reserve stock end FAILED or PARTIALLY_FULFILLED.'),
+    h('div',{class:'row',style:'margin-top:10px'},fld('Product',sel),fld('Quantity per order',qty),fld('Parallel orders',count),fld('Stock before (units)',before),fld('Payment reference',ref),h('label',{class:'inl'},uniq,'Unique customer per order (avoids the 30 per minute customer limit)'),run)),
+    card('Result',out));
+  fill();
+}
+
+function viewConsole(root){
+  const method=h('select',{},...['GET','POST','PUT','PATCH','DELETE'].map(m=>h('option',{value:m},m)));
+  const path=h('input',{value:'/v1/products',style:'flex:1;min-width:300px'});
+  const hd=h('textarea',{},'{}'),body=h('textarea',{placeholder:'JSON body (optional)'}),out=h('div');
+  const presets=[['Liveness','GET','/health/live'],['Readiness','GET','/health/ready'],['Metrics','GET','/metrics'],['Products','GET','/v1/products?limit=5'],['Orders','GET','/v1/orders?limit=5'],['OpenAPI JSON','GET','/docs-json']];
+  async function send(){
+    let headers={},b;
+    try{headers=JSON.parse(hd.value||'{}');b=body.value.trim()?JSON.parse(body.value):undefined}catch{toast('Headers or body is not valid JSON');return}
+    const r=await api(method.value,path.value,b,headers);
+    out.replaceChildren(resultBox(r),h('details',{},h('summary',{},'Response headers'),h('pre',{},JSON.stringify(r.headers,null,2))));
+  }
+  root.append(card('Raw request',
+    h('div',{class:'row'},...presets.map(p=>h('button',{onclick:()=>{method.value=p[1];path.value=p[2]}},p[0]))),
+    h('div',{class:'row'},method,path,h('button',{class:'p',onclick:send},'Send')),
+    fld('Headers (JSON object, for example Idempotency-Key)',hd),fld('Body',body)),
+    card('Response',out));
+}
+
+async function health(){
+  const pill=$('#health');
+  try{
+    const r=await api('GET','/health/ready');
+    const s=r.data&&r.data.status||('HTTP '+r.status);
+    pill.className='b '+(s==='ok'?'ok':s==='degraded'?'wa':'er');
+    pill.textContent='API '+s;
+    pill.title=JSON.stringify(r.data&&r.data.checks||{});
+  }catch{pill.className='b er';pill.textContent='API unreachable'}
+}
+
+const NAV=[['products','Products'],['new','New order'],['orders','Orders'],['lab','Concurrency lab'],['console','Raw requests']];
+$('nav').append(...NAV.map(n=>h('a',{href:'#/'+n[0],'data-r':n[0]},n[1])));
+$('#links').append(h('a',{href:'/docs',target:'_blank'},'Swagger'),h('a',{href:'/metrics',target:'_blank'},'Metrics'),h('a',{href:'http://'+location.hostname+':15672',target:'_blank'},'RabbitMQ'));
+function route(){
+  clearTimers();
+  const parts=(location.hash.replace('#/','')||'products').split('/');
+  const name=parts[0],arg=parts[1];
+  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.r===name));
+  const root=$('#view');root.replaceChildren();
+  const views={products:viewProducts,new:viewNew,orders:arg?viewOrder:viewOrders,lab:viewLab,console:viewConsole};
+  Promise.resolve((views[name]||viewProducts)(root,arg)).catch(e=>root.append(fail(e)));
+}
+window.addEventListener('hashchange',route);
+setInterval(health,10000);health();route();
+})();
+</script>
+</body>
+</html>
