@@ -17,8 +17,7 @@
     "prisma:migrate:deploy": "prisma migrate deploy",
     "prisma:seed": "ts-node prisma/seed.ts",
     "test": "jest --config jest.config.js --selectProjects unit",
-    "test:integration": "jest --config jest.config.js --selectProjects integration --runInBand",
-    "test:e2e": "jest --config jest.config.js --selectProjects e2e --runInBand"
+    "test:integration": "jest --config jest.config.js --selectProjects integration --runInBand"
   },
   "prisma": { "seed": "ts-node prisma/seed.ts" },
   "dependencies": {
