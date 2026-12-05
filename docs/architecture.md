@@ -30,3 +30,12 @@
 ## Lock ordering
 
 Global lock order: `orders` row, then `order_items` row. The reaper only touches item rows (SKIP LOCKED), preserving this order.
+
+## Further reading
+
+- `concurrency-and-correctness.md`: locking strategy and the key SQL (idempotent create, stock reservation, item claim/complete, order status aggregation)
+- `data-model.md`: entities, constraints, indexes and modelling decisions
+- `failure-scenarios.md`: behaviour and tests for each failure/load scenario, and the partial-failure policy
+- `assumptions-and-tradeoffs.md`: assumptions, trade-offs, observability and omitted features
+- `diagrams.md`: sequence diagrams, state machines and the RabbitMQ topology
+
