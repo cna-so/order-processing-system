@@ -2,7 +2,9 @@
 
 All diagrams are Mermaid and render on GitHub. They describe the flow documented in `docs/architecture.md`
 and the order/item state machines in the source (`order-status.ts`, `order-item-status.ts`).
-The exact RabbitMQ exchange and queue layout was not part of this review, so the diagrams show message names only.
+Section 12 shows the RabbitMQ exchange, queue, retry and dead-letter layout. For the SQL behind each flow see
+`concurrency-and-correctness.md`; for tables and constraints see `data-model.md`; for failure handling see
+`failure-scenarios.md`.
 
 ## 1. Component view
 
@@ -17,8 +19,8 @@ flowchart LR
 
   API -->|state + outbox, one transaction| PG[(PostgreSQL)]
   API -->|rate limiting| Redis[(Redis)]
-  PG -->|outbox poller| API
-  API -->|publish| MQ{{RabbitMQ}}
+  PG -->|outbox relay, in the worker| W
+  W -->|publish with confirms| MQ{{RabbitMQ}}
   MQ -->|order.created<br/>payment.succeeded<br/>item.process_requested<br/>order.compensation_requested| W
   W -->|state changes, inbox, events| PG
   W --> Redis
@@ -56,7 +58,7 @@ sequenceDiagram
   participant API
   participant R as Redis
   participant DB as PostgreSQL
-  participant P as Outbox publisher
+  participant P as Outbox relay (worker process)
   participant MQ as RabbitMQ
 
   C->>API: POST /v1/orders (Idempotency-Key)
@@ -288,3 +290,41 @@ stateDiagram-v2
   CANCELLED --> [*]
   COMPENSATED --> [*]
 ```
+
+## 12. RabbitMQ topology
+
+Defined in `src/infrastructure/rabbitmq/topology.ts` and asserted on startup by `rabbitmq.service.ts`.
+
+```mermaid
+flowchart LR
+  OB[(outbox_events)] -->|relay publishes<br/>routing key = message type| EX{{"orders.events<br/>(topic exchange)"}}
+
+  EX -->|order.created| QP[payment.process]
+  EX -->|payment.unknown| QR[payment.reconcile]
+  EX -->|payment.succeeded<br/>item.process_requested| QF[fulfillment.process]
+  EX -->|order.compensation_requested| QC[compensation.process]
+
+  QP --> PW[Payment consumer]
+  QR --> RW[Reconcile consumer]
+  QF --> FW[Fulfillment starter +<br/>item workers]
+  QC --> CW[Compensation consumer]
+
+  PW & RW & FW & CW -. "retryable failure<br/>attempt < MAX_DELIVERY_ATTEMPTS" .-> RQ["&lt;queue&gt;.retry.5000 / .30000 / .120000<br/>(TTL delay queues)"]
+  RQ -. "TTL expires: back to the same work queue<br/>(default exchange, routing key = queue name)" .-> QP
+  PW & RW & FW & CW -. "non-retryable, or attempts exhausted" .-> DLX{{"orders.dlx<br/>(direct exchange)"}}
+  DLX --> DLQ["&lt;queue&gt;.dlq"]
+```
+
+Notes:
+
+- Delivery is at-least-once. Consumers ack only after their transaction commits; a crash before the ack
+  means redelivery, which the inbox and unique keys absorb.
+- A failed handler republishes the message to a delay queue (5 s, then 30 s, then 2 min) with an
+  incremented `x-attempt` header, then acks the original. After `MAX_DELIVERY_ATTEMPTS`, or immediately for a
+  non-retryable error, it goes to `orders.dlx` and lands in the queue's `.dlq` with `x-last-error` and
+  `x-dead-reason` (`max-attempts` or `non-retryable`).
+- Each retry queue has `x-message-ttl` equal to its delay and dead-letters through the default exchange
+  straight back to the work queue it belongs to (the diagram draws one arrow; the same applies to all four
+  queues).
+- If republishing itself fails, the original message is nacked with requeue so it is never lost.
+- `CONSUMER_PREFETCH` bounds in-flight messages per worker.
