@@ -53,4 +53,13 @@ describe('presenters', () => {
     );
     expect(json.price).toEqual({ amountMinor: '1999', currency: 'USD' });
   });
+
+  it('renders stock as null unless stock is supplied', () => {
+    const product = makeProduct({ id: 'p' });
+    expect(presentProduct(product).stock).toBeNull();
+    const json = JSON.parse(
+      JSON.stringify(presentProduct(product, { onHand: 5, reserved: 2, available: 3 })),
+    );
+    expect(json.stock).toEqual({ onHand: 5, reserved: 2, available: 3 });
+  });
 });
