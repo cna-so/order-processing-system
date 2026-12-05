@@ -17,6 +17,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { CreateProductUseCase } from '../application/create-product.use-case';
+import { GetProductStockUseCase } from '../application/get-product-stock.use-case';
 import { GetProductUseCase } from '../application/get-product.use-case';
 import { ListProductsUseCase } from '../application/list-products.use-case';
 import { CreateProductDto, ListProductsQueryDto } from './product.dto';
@@ -29,12 +30,13 @@ export class ProductController {
     private readonly createProduct: CreateProductUseCase,
     private readonly getProduct: GetProductUseCase,
     private readonly listProducts: ListProductsUseCase,
+    private readonly productStock: GetProductStockUseCase,
   ) {}
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create a product (PHYSICAL products also get an inventory row)' })
-  @ApiCreatedResponse({ description: 'Product created' })
+  @ApiCreatedResponse({ description: 'Product created; PHYSICAL products include `stock`' })
   async create(@Body() dto: CreateProductDto) {
     const product = await this.createProduct.execute({
       sku: dto.sku,
@@ -46,22 +48,32 @@ export class ProductController {
       digitalMetadata: dto.digitalMetadata ?? null,
       initialStock: dto.initialStock ?? null,
     });
-    return presentProduct(product);
+    const stock = await this.productStock.execute([product]);
+    return presentProduct(product, stock.get(product.id));
   }
 
   @Get()
   @ApiOperation({ summary: 'List products with keyset pagination' })
-  @ApiOkResponse({ description: '`items` plus `nextCursor` (null on the last page)' })
+  @ApiOkResponse({
+    description:
+      '`items` plus `nextCursor` (null on the last page). PHYSICAL items include `stock` { onHand, reserved, available }; other types have `stock: null`. Stock is advisory and read live from PostgreSQL.',
+  })
   async list(@Query() query: ListProductsQueryDto) {
     const page = await this.listProducts.execute(query);
-    return { items: page.items.map(presentProduct), nextCursor: page.nextCursor };
+    const stock = await this.productStock.execute(page.items);
+    return {
+      items: page.items.map((product) => presentProduct(product, stock.get(product.id))),
+      nextCursor: page.nextCursor,
+    };
   }
 
   @Get(':id')
   @ApiOperation({ summary: 'Get a product' })
-  @ApiOkResponse({ description: 'Product' })
+  @ApiOkResponse({ description: 'Product; PHYSICAL products include `stock`' })
   @ApiNotFoundResponse({ description: 'Unknown product' })
   async get(@Param('id', ParseUUIDPipe) id: string) {
-    return presentProduct(await this.getProduct.execute(id));
+    const product = await this.getProduct.execute(id);
+    const stock = await this.productStock.execute([product]);
+    return presentProduct(product, stock.get(product.id));
   }
 }
