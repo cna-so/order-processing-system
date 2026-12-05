@@ -10,7 +10,7 @@ export interface SeedProduct {
   stock?: number;
 }
 
-/** Fixed IDs so the Postman collection and tests can reference products directly. */
+/** Fixed IDs so the Postman collection (docs/postman) and tests can reference products directly. */
 export const SEED_PRODUCTS: readonly SeedProduct[] = [
   {
     id: '00000000-0000-4000-8000-000000000001',
