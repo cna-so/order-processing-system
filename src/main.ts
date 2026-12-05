@@ -1,6 +1,8 @@
 import 'reflect-metadata';
+import { join } from 'node:path';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
@@ -9,7 +11,7 @@ import { AllExceptionsFilter } from './infrastructure/http/all-exceptions.filter
 import { correlationIdMiddleware } from './infrastructure/logging/correlation';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
   const config = app.get<AppConfig>(APP_CONFIG);
 
   app.useLogger(app.get(Logger));
@@ -24,6 +26,9 @@ async function bootstrap(): Promise<void> {
   );
   app.useGlobalFilters(new AllExceptionsFilter());
   app.enableShutdownHooks();
+
+  // Dependency-free test console (public/index.html), served at /ui/ on the API origin.
+  app.useStaticAssets(join(__dirname, '..', 'public'), { prefix: '/ui' });
 
   const document = SwaggerModule.createDocument(
     app,
