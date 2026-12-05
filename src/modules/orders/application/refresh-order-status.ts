@@ -12,11 +12,16 @@ const EVENT_FOR_STATUS: Partial<Record<OrderStatus, OrderEventType>> = {
 };
 
 const POST_PAYMENT: ReadonlySet<OrderStatus> = new Set<OrderStatus>([
-  'PAID', 'FULFILLING', 'PARTIALLY_FULFILLED', 'FAILED',
+  'PAID',
+  'FULFILLING',
+  'PARTIALLY_FULFILLED',
+  'FAILED',
 ]);
 
 export async function refreshOrderStatus(
-  tx: TransactionContext, orderId: string, correlationId: string,
+  tx: TransactionContext,
+  orderId: string,
+  correlationId: string,
 ): Promise<OrderStatus> {
   const order = await tx.orders.lockHeader(orderId);
   if (!order) throw new OrderNotFoundError(orderId);
@@ -24,7 +29,9 @@ export async function refreshOrderStatus(
   const items = await tx.orders.findItems(orderId);
   const statuses = items.map((item) => item.status);
   const next = aggregateOrderStatus({
-    current: order.status, cancelRequested: order.cancelRequested, items: statuses,
+    current: order.status,
+    cancelRequested: order.cancelRequested,
+    items: statuses,
   });
 
   if (next !== order.status && next !== 'CANCELLED') {
@@ -33,7 +40,9 @@ export async function refreshOrderStatus(
         ? (items.find((item) => item.status === 'FAILED')?.lastError ?? 'One or more items failed')
         : undefined;
     const moved = await tx.orders.transition({
-      orderId, to: next, from: [order.status],
+      orderId,
+      to: next,
+      from: [order.status],
       ...(failureReason !== undefined ? { failureReason } : {}),
     });
     if (!moved) throw new Error(`Order ${orderId} could not move ${order.status} -> ${next}`);
@@ -43,7 +52,11 @@ export async function refreshOrderStatus(
       const counts: Record<string, number> = {};
       for (const status of statuses) counts[status] = (counts[status] ?? 0) + 1;
       await tx.events.append({
-        orderId, type, data: { itemStatuses: counts }, correlationId, actor: 'order-status',
+        orderId,
+        type,
+        data: { itemStatuses: counts },
+        correlationId,
+        actor: 'order-status',
       });
     }
   }
@@ -51,8 +64,10 @@ export async function refreshOrderStatus(
   const settled = statuses.every((status) => status !== 'PENDING' && status !== 'PROCESSING');
   if (order.cancelRequested && settled && POST_PAYMENT.has(order.status)) {
     await tx.outbox.enqueue({
-      aggregateId: orderId, type: MESSAGE_TYPES.ORDER_COMPENSATION_REQUESTED,
-      payload: { orderId, reason: 'Cancellation requested; completed work must be compensated' }, correlationId,
+      aggregateId: orderId,
+      type: MESSAGE_TYPES.ORDER_COMPENSATION_REQUESTED,
+      payload: { orderId, reason: 'Cancellation requested; completed work must be compensated' },
+      correlationId,
     });
   }
   return next === 'CANCELLED' ? order.status : next;

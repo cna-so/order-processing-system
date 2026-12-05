@@ -41,11 +41,16 @@ export class FulfillmentConsumers implements OnModuleInit {
           itemId: requireString(envelope.payload, 'itemId'),
           correlationId: envelope.correlationId,
         });
-        this.metrics.itemsProcessed.inc({ type: outcome.productType ?? 'UNKNOWN', outcome: outcome.result });
+        this.metrics.itemsProcessed.inc({
+          type: outcome.productType ?? 'UNKNOWN',
+          outcome: outcome.result,
+        });
         return;
       }
       default:
-        throw new NonRetryableError(`Unexpected message type on fulfillment queue: ${envelope.type}`);
+        throw new NonRetryableError(
+          `Unexpected message type on fulfillment queue: ${envelope.type}`,
+        );
     }
   }
 }

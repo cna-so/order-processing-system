@@ -32,7 +32,9 @@ describe('inventory reservation (PostgreSQL)', () => {
 
     expect(results.filter((r) => r === 'RESERVED')).toHaveLength(3);
     expect(results.filter((r) => r === 'INSUFFICIENT_STOCK')).toHaveLength(7);
-    const inventory = await prisma.inventory.findUniqueOrThrow({ where: { productId: product.id } });
+    const inventory = await prisma.inventory.findUniqueOrThrow({
+      where: { productId: product.id },
+    });
     expect(inventory.reserved).toBe(3);
     expect(await prisma.inventoryReservation.count()).toBe(3);
   });
@@ -46,12 +48,18 @@ describe('inventory reservation (PostgreSQL)', () => {
     await Promise.all(
       itemIds.map((orderItemId, index) =>
         uow.run((tx) =>
-          tx.inventory.reserve({ orderItemId, productId: product.id, quantity: quantities[index]! }),
+          tx.inventory.reserve({
+            orderItemId,
+            productId: product.id,
+            quantity: quantities[index]!,
+          }),
         ),
       ),
     );
 
-    const inventory = await prisma.inventory.findUniqueOrThrow({ where: { productId: product.id } });
+    const inventory = await prisma.inventory.findUniqueOrThrow({
+      where: { productId: product.id },
+    });
     const sum = await prisma.inventoryReservation.aggregate({
       _sum: { quantity: true },
       where: { status: 'RESERVED' },
@@ -68,7 +76,9 @@ describe('inventory reservation (PostgreSQL)', () => {
 
     expect(await reserve()).toBe('RESERVED');
     expect(await reserve()).toBe('ALREADY_RESERVED');
-    const inventory = await prisma.inventory.findUniqueOrThrow({ where: { productId: product.id } });
+    const inventory = await prisma.inventory.findUniqueOrThrow({
+      where: { productId: product.id },
+    });
     expect(inventory.reserved).toBe(2);
   });
 
@@ -82,9 +92,13 @@ describe('inventory reservation (PostgreSQL)', () => {
     expect(await reserve()).toBe('RESERVED');
     expect(await release()).toBe(true);
     expect(await release()).toBe(false);
-    expect((await prisma.inventory.findUniqueOrThrow({ where: { productId: product.id } })).reserved).toBe(0);
+    expect(
+      (await prisma.inventory.findUniqueOrThrow({ where: { productId: product.id } })).reserved,
+    ).toBe(0);
 
     expect(await reserve()).toBe('RESERVED');
-    expect((await prisma.inventory.findUniqueOrThrow({ where: { productId: product.id } })).reserved).toBe(1);
+    expect(
+      (await prisma.inventory.findUniqueOrThrow({ where: { productId: product.id } })).reserved,
+    ).toBe(1);
   });
 });

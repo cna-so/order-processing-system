@@ -11,7 +11,10 @@ export class PermanentItemError extends Error {
 
 export class InsufficientStockError extends PermanentItemError {
   constructor(productId: string, quantity: number) {
-    super('INSUFFICIENT_STOCK', `Not enough stock for product ${productId} (requested ${quantity})`);
+    super(
+      'INSUFFICIENT_STOCK',
+      `Not enough stock for product ${productId} (requested ${quantity})`,
+    );
   }
 }
 

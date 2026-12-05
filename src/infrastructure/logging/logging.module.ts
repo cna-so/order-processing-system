@@ -23,8 +23,7 @@ import { MetricsService } from './metrics.service';
           autoLogging: {
             ignore: (req) => (req.url ?? '').startsWith('/health') || req.url === '/metrics',
           },
-          transport:
-            config.NODE_ENV === 'development' ? { target: 'pino-pretty' } : undefined,
+          transport: config.NODE_ENV === 'development' ? { target: 'pino-pretty' } : undefined,
         },
       }),
     }),

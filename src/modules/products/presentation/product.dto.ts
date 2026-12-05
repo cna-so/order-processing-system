@@ -39,7 +39,10 @@ export class CreateProductDto {
   @Length(3, 3)
   currency!: string;
 
-  @ApiPropertyOptional({ example: 30, description: 'Required for SUBSCRIPTION, forbidden otherwise' })
+  @ApiPropertyOptional({
+    example: 30,
+    description: 'Required for SUBSCRIPTION, forbidden otherwise',
+  })
   @IsOptional()
   @IsInt()
   @Min(1)
@@ -66,7 +69,9 @@ export class ListProductsQueryDto {
 
   @ApiPropertyOptional({ default: true })
   @IsOptional()
-  @Transform(({ value }: { value: unknown }) => (value === 'true' ? true : value === 'false' ? false : value))
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
   @IsBoolean()
   activeOnly?: boolean;
 

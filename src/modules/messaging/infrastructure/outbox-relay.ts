@@ -56,7 +56,8 @@ export class OutboxRelay implements OnModuleInit, OnApplicationShutdown {
   constructor(
     @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWork,
     @Inject(MESSAGE_PUBLISHER) private readonly publisher: RelayPublisher,
-    @Inject(APP_CONFIG) private readonly config: Pick<AppConfig, 'OUTBOX_POLL_MS' | 'OUTBOX_BATCH_SIZE'>,
+    @Inject(APP_CONFIG)
+    private readonly config: Pick<AppConfig, 'OUTBOX_POLL_MS' | 'OUTBOX_BATCH_SIZE'>,
     private readonly metrics: MetricsService,
   ) {}
 
@@ -105,7 +106,9 @@ export class OutboxRelay implements OnModuleInit, OnApplicationShutdown {
 
   private async markFailed(record: OutboxRecord, error: unknown): Promise<void> {
     const message = error instanceof Error ? error.message : String(error);
-    this.logger.warn(`Publish failed outbox=${record.id} type=${record.type} attempt=${record.attempts}: ${message}`);
+    this.logger.warn(
+      `Publish failed outbox=${record.id} type=${record.type} attempt=${record.attempts}: ${message}`,
+    );
     try {
       await this.uow.run((tx) =>
         tx.outbox.markFailed({

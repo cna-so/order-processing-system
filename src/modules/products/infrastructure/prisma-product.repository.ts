@@ -4,10 +4,7 @@ import type { PrismaTx } from '../../../infrastructure/database/prisma.service';
 import { decodeCursor, encodeCursor } from '../../../shared/application/pagination';
 import type { Page } from '../../../shared/application/pagination';
 import { Money } from '../../../shared/domain/money';
-import type {
-  ProductListQuery,
-  ProductRepository,
-} from '../application/ports/product.repository';
+import type { ProductListQuery, ProductRepository } from '../application/ports/product.repository';
 import type { NewProduct, Product } from '../domain/product';
 import { DuplicateSkuError } from '../domain/product.errors';
 

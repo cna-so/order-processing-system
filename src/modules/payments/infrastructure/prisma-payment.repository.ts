@@ -65,7 +65,10 @@ export class PrismaPaymentRepository implements PaymentRepository {
     return affected > 0;
   }
 
-  async beginRetryAttempt(input: { paymentId: string; providerReference: string }): Promise<boolean> {
+  async beginRetryAttempt(input: {
+    paymentId: string;
+    providerReference: string;
+  }): Promise<boolean> {
     const affected = await this.db.$executeRaw`
       UPDATE payments
       SET status = 'PENDING', attempts = attempts + 1, provider_reference = ${input.providerReference},
@@ -74,7 +77,10 @@ export class PrismaPaymentRepository implements PaymentRepository {
     return affected > 0;
   }
 
-  async findUnknownOlderThan(input: { olderThan: Date; limit: number }): Promise<PaymentSnapshot[]> {
+  async findUnknownOlderThan(input: {
+    olderThan: Date;
+    limit: number;
+  }): Promise<PaymentSnapshot[]> {
     const rows = await this.db.$queryRaw<PaymentRow[]>(Prisma.sql`
       SELECT ${PAYMENT_COLUMNS} FROM payments p
       WHERE p.status = 'UNKNOWN' AND p.updated_at < ${input.olderThan}::timestamptz

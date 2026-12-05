@@ -29,7 +29,9 @@ async function bootstrap(): Promise<void> {
     app,
     new DocumentBuilder()
       .setTitle('Distributed Order Processing API')
-      .setDescription('Asynchronous order processing with idempotent creation, payment and fulfillment')
+      .setDescription(
+        'Asynchronous order processing with idempotent creation, payment and fulfillment',
+      )
       .setVersion('1.0.0')
       .build(),
   );

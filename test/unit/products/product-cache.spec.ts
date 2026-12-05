@@ -33,7 +33,11 @@ function memoryClient(): Client & { store: Map<string, string> } {
   };
 }
 
-const product = makeProduct({ id: 'p1', price: Money.of(1999n, 'USD'), createdAt: new Date('2026-01-02T03:04:05.000Z') });
+const product = makeProduct({
+  id: 'p1',
+  price: Money.of(1999n, 'USD'),
+  createdAt: new Date('2026-01-02T03:04:05.000Z'),
+});
 
 describe('product cache serialization', () => {
   it('round-trips Money and dates', () => {
@@ -68,7 +72,11 @@ describe('ProductCache', () => {
     const other = makeProduct({ id: 'p2' });
     const repo = { findByIds: jest.fn().mockResolvedValue([other]) };
 
-    const result = await new ProductCache(fakeRedis(client) as never, repo).getMany(['p1', 'p2', 'p1']);
+    const result = await new ProductCache(fakeRedis(client) as never, repo).getMany([
+      'p1',
+      'p2',
+      'p1',
+    ]);
     expect([...result.keys()].sort()).toEqual(['p1', 'p2']);
     expect(repo.findByIds).toHaveBeenCalledWith(['p2']);
   });

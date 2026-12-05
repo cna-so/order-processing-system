@@ -6,7 +6,10 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import { CLOCK, type Clock } from '../../../shared/application/clock';
-import { DISTRIBUTED_LOCK, type DistributedLock } from '../../../shared/application/distributed-lock';
+import {
+  DISTRIBUTED_LOCK,
+  type DistributedLock,
+} from '../../../shared/application/distributed-lock';
 import { ID_GENERATOR, type IdGenerator } from '../../../shared/application/id-generator';
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work';
 import { MESSAGE_TYPES } from '../../messaging/contracts/message-types';
@@ -67,7 +70,8 @@ export class PaymentReconciliationSweeper implements OnModuleInit, OnApplication
   private async tick(): Promise<void> {
     try {
       const count = await this.runOnce();
-      if (count > 0) this.logger.warn(`Re-announced ${count} stale UNKNOWN payment(s) for reconciliation`);
+      if (count > 0)
+        this.logger.warn(`Re-announced ${count} stale UNKNOWN payment(s) for reconciliation`);
     } catch (error) {
       this.logger.warn(`Reconciliation sweep failed: ${String(error)}`);
     }

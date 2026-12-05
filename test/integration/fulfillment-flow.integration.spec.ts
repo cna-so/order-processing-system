@@ -31,13 +31,11 @@ describe('fulfillment under concurrency (PostgreSQL)', () => {
   afterAll(() => prisma.$disconnect());
 
   const workerService = (workerId: string) =>
-    new ItemFulfillmentService(
-      uow,
-      noLock as never,
-      { now: () => new Date() },
-      processors,
-      { WORKER_ID: workerId, LEASE_SECONDS: 60, MAX_DELIVERY_ATTEMPTS: 5 },
-    );
+    new ItemFulfillmentService(uow, noLock as never, { now: () => new Date() }, processors, {
+      WORKER_ID: workerId,
+      LEASE_SECONDS: 60,
+      MAX_DELIVERY_ATTEMPTS: 5,
+    });
 
   const run = (service: ItemFulfillmentService, orderId: string, itemId: string) =>
     service.process({ orderId, itemId, correlationId: 'corr' });
@@ -45,18 +43,24 @@ describe('fulfillment under concurrency (PostgreSQL)', () => {
   it('never oversells when many customers order the last units', async () => {
     const product = await createProduct(prisma, { stock: 3 });
     const orders = await Promise.all(
-      Array.from({ length: 12 }, () => createOrder(prisma, { lines: [{ productId: product.id, quantity: 1 }] })),
+      Array.from({ length: 12 }, () =>
+        createOrder(prisma, { lines: [{ productId: product.id, quantity: 1 }] }),
+      ),
     );
     const services = [0, 1, 2, 3].map((n) => workerService(`worker-${n}`));
 
     const results = await Promise.all(
-      orders.map((order, index) => run(services[index % services.length]!, order.id, order.items[0]!.id)),
+      orders.map((order, index) =>
+        run(services[index % services.length]!, order.id, order.items[0]!.id),
+      ),
     );
 
     expect(results.filter((r) => r.result === 'COMPLETED')).toHaveLength(3);
     expect(results.filter((r) => r.result === 'FAILED')).toHaveLength(9);
 
-    const inventory = await prisma.inventory.findUniqueOrThrow({ where: { productId: product.id } });
+    const inventory = await prisma.inventory.findUniqueOrThrow({
+      where: { productId: product.id },
+    });
     expect(inventory.onHand).toBe(3);
     expect(inventory.reserved).toBe(3);
     expect(await prisma.inventoryReservation.count({ where: { status: 'RESERVED' } })).toBe(3);
@@ -69,7 +73,9 @@ describe('fulfillment under concurrency (PostgreSQL)', () => {
 
   it('lets exactly one of several workers fulfil the same item', async () => {
     const product = await createProduct(prisma, { type: 'DIGITAL' });
-    const order = await createOrder(prisma, { lines: [{ productId: product.id, quantity: 1, type: 'DIGITAL' }] });
+    const order = await createOrder(prisma, {
+      lines: [{ productId: product.id, quantity: 1, type: 'DIGITAL' }],
+    });
     const itemId = order.items[0]!.id;
 
     const settled = await Promise.allSettled(
@@ -85,28 +91,48 @@ describe('fulfillment under concurrency (PostgreSQL)', () => {
 
     expect(await prisma.digitalEntitlement.count()).toBe(1);
     expect(await prisma.orderEvent.count({ where: { type: 'ITEM_COMPLETED' } })).toBe(1);
-    expect((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe('COMPLETED');
+    expect((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe(
+      'COMPLETED',
+    );
   });
 
   it('recovers an item whose worker crashed and fences the stale worker out', async () => {
     const product = await createProduct(prisma, { type: 'DIGITAL' });
-    const order = await createOrder(prisma, { lines: [{ productId: product.id, quantity: 1, type: 'DIGITAL' }] });
+    const order = await createOrder(prisma, {
+      lines: [{ productId: product.id, quantity: 1, type: 'DIGITAL' }],
+    });
     const itemId = order.items[0]!.id;
 
     // "worker-crashed" claims the item and dies before doing any work.
-    const claimed = await uow.run((tx) => tx.items.claim({ itemId, workerId: 'worker-crashed', leaseSeconds: 60 }));
+    const claimed = await uow.run((tx) =>
+      tx.items.claim({ itemId, workerId: 'worker-crashed', leaseSeconds: 60 }),
+    );
     if (claimed.kind !== 'CLAIMED') throw new Error('expected a claim');
-    const staleLease = { itemId, workerId: 'worker-crashed', fencingToken: claimed.item.fencingToken };
+    const staleLease = {
+      itemId,
+      workerId: 'worker-crashed',
+      fencingToken: claimed.item.fencingToken,
+    };
 
     // While the lease is valid nobody else may take the item.
-    await expect(run(workerService('rescuer'), order.id, itemId)).rejects.toThrow(ItemNotReadyError);
+    await expect(run(workerService('rescuer'), order.id, itemId)).rejects.toThrow(
+      ItemNotReadyError,
+    );
 
-    await prisma.orderItem.update({ where: { id: itemId }, data: { leaseExpiresAt: new Date(Date.now() - 1000) } });
+    await prisma.orderItem.update({
+      where: { id: itemId },
+      data: { leaseExpiresAt: new Date(Date.now() - 1000) },
+    });
     const rescued = await run(workerService('rescuer'), order.id, itemId);
     expect(rescued.result).toBe('COMPLETED');
 
     const row = await prisma.orderItem.findUniqueOrThrow({ where: { id: itemId } });
-    expect(row).toMatchObject({ status: 'COMPLETED', attempts: 2, fencingToken: 2n, lockedBy: null });
+    expect(row).toMatchObject({
+      status: 'COMPLETED',
+      attempts: 2,
+      fencingToken: 2n,
+      lockedBy: null,
+    });
     expect(await prisma.digitalEntitlement.count()).toBe(1);
 
     // The crashed worker wakes up late: its token is stale, so it cannot complete anything.
@@ -131,7 +157,9 @@ describe('fulfillment under concurrency (PostgreSQL)', () => {
     const row = await prisma.order.findUniqueOrThrow({ where: { id: order.id } });
     expect(row.status).toBe('PARTIALLY_FULFILLED');
     expect(row.failureReason).toContain('Not enough stock');
-    const statuses = (await prisma.orderItem.findMany({ where: { orderId: order.id } })).map((i) => i.status);
+    const statuses = (await prisma.orderItem.findMany({ where: { orderId: order.id } })).map(
+      (i) => i.status,
+    );
     expect(statuses.sort()).toEqual(['COMPLETED', 'FAILED']);
     expect(await prisma.digitalEntitlement.count()).toBe(1);
     expect(await prisma.inventoryReservation.count()).toBe(0);
@@ -152,13 +180,21 @@ describe('fulfillment under concurrency (PostgreSQL)', () => {
     const sameMessage = randomUUID();
 
     const results = await Promise.all([
-      ...Array.from({ length: 3 }, () => starter.execute({ orderId: order.id, messageId: sameMessage, correlationId: 'corr' })),
-      ...Array.from({ length: 3 }, () => starter.execute({ orderId: order.id, messageId: randomUUID(), correlationId: 'corr' })),
+      ...Array.from({ length: 3 }, () =>
+        starter.execute({ orderId: order.id, messageId: sameMessage, correlationId: 'corr' }),
+      ),
+      ...Array.from({ length: 3 }, () =>
+        starter.execute({ orderId: order.id, messageId: randomUUID(), correlationId: 'corr' }),
+      ),
     ]);
 
     expect(results.filter((r) => r === 'STARTED')).toHaveLength(1);
-    expect((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe('FULFILLING');
-    const announced = await prisma.outboxEvent.findMany({ where: { type: 'item.process_requested' } });
+    expect((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe(
+      'FULFILLING',
+    );
+    const announced = await prisma.outboxEvent.findMany({
+      where: { type: 'item.process_requested' },
+    });
     expect(announced).toHaveLength(2);
     expect(new Set(announced.map((m) => (m.payload as { itemId: string }).itemId))).toEqual(
       new Set(order.items.map((item) => item.id)),

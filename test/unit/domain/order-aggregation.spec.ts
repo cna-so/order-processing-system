@@ -5,8 +5,11 @@ import {
 import type { OrderItemStatus } from '../../../src/modules/orders/domain/order-item-status';
 import type { OrderStatus } from '../../../src/modules/orders/domain/order-status';
 
-const agg = (current: OrderStatus, items: OrderItemStatus[], cancelRequested = false): OrderStatus =>
-  aggregateOrderStatus({ current, cancelRequested, items });
+const agg = (
+  current: OrderStatus,
+  items: OrderItemStatus[],
+  cancelRequested = false,
+): OrderStatus => aggregateOrderStatus({ current, cancelRequested, items });
 
 describe('aggregateOrderStatus', () => {
   it('completes only when every item is completed', () => {

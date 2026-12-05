@@ -24,9 +24,14 @@ export class ProductResourceNotFoundError extends DomainError {
 
 export class ProductInactiveError extends DomainError {
   constructor(productId: string) {
-    super('PRODUCT_INACTIVE', `Product ${productId} is not available for purchase`, 'UNPROCESSABLE', {
-      productId,
-    });
+    super(
+      'PRODUCT_INACTIVE',
+      `Product ${productId} is not available for purchase`,
+      'UNPROCESSABLE',
+      {
+        productId,
+      },
+    );
   }
 }
 

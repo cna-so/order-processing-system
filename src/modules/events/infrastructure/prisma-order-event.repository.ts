@@ -19,7 +19,11 @@ export class PrismaOrderEventRepository implements OrderEventRepository {
     });
   }
 
-  async list(input: { orderId: string; afterId?: bigint; limit: number }): Promise<OrderEventRecord[]> {
+  async list(input: {
+    orderId: string;
+    afterId?: bigint;
+    limit: number;
+  }): Promise<OrderEventRecord[]> {
     const rows = await this.db.orderEvent.findMany({
       where: {
         orderId: input.orderId,

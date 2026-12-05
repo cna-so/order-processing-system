@@ -46,7 +46,8 @@ export class CreateOrderDto {
 
   @ApiPropertyOptional({
     maxLength: 128,
-    description: 'Payment simulator rules: a reference containing FAIL is declined, TIMEOUT times out',
+    description:
+      'Payment simulator rules: a reference containing FAIL is declined, TIMEOUT times out',
   })
   @IsOptional()
   @IsString()

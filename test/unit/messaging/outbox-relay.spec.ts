@@ -1,4 +1,8 @@
-import { OutboxRelay, outboxBackoffMs, toEnvelope } from '../../../src/modules/messaging/infrastructure/outbox-relay';
+import {
+  OutboxRelay,
+  outboxBackoffMs,
+  toEnvelope,
+} from '../../../src/modules/messaging/infrastructure/outbox-relay';
 
 const record = (id: string, attempts = 1) => ({
   id,
@@ -10,7 +14,10 @@ const record = (id: string, attempts = 1) => ({
   createdAt: new Date('2026-01-01T00:00:00.000Z'),
 });
 
-function setup(records: ReturnType<typeof record>[], publisherOverrides: Record<string, unknown> = {}) {
+function setup(
+  records: ReturnType<typeof record>[],
+  publisherOverrides: Record<string, unknown> = {},
+) {
   const tx = {
     outbox: {
       claimBatch: jest.fn().mockResolvedValue(records),
@@ -54,7 +61,11 @@ describe('OutboxRelay', () => {
     const result = await relay.runOnce();
 
     expect(result).toEqual({ published: 1, failed: 1, skipped: false });
-    expect(tx.outbox.markFailed).toHaveBeenCalledWith({ id: 'm1', error: 'nack', retryDelayMs: 4000 });
+    expect(tx.outbox.markFailed).toHaveBeenCalledWith({
+      id: 'm1',
+      error: 'nack',
+      retryDelayMs: 4000,
+    });
     expect(tx.outbox.markPublished).toHaveBeenCalledTimes(1);
   });
 
@@ -73,7 +84,9 @@ describe('OutboxRelay', () => {
 
 describe('outbox helpers', () => {
   it('grows the backoff exponentially up to one minute', () => {
-    expect([1, 2, 3, 4, 7, 20].map(outboxBackoffMs)).toEqual([1000, 2000, 4000, 8000, 60_000, 60_000]);
+    expect([1, 2, 3, 4, 7, 20].map(outboxBackoffMs)).toEqual([
+      1000, 2000, 4000, 8000, 60_000, 60_000,
+    ]);
     expect(outboxBackoffMs(0)).toBe(1000);
   });
 

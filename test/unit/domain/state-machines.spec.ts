@@ -1,6 +1,9 @@
 import { InvalidTransitionError } from '../../../src/shared/domain/state-machine';
 import { ORDER_ITEM_STATE_MACHINE } from '../../../src/modules/orders/domain/order-item-status';
-import { ORDER_STATE_MACHINE, planCancellation } from '../../../src/modules/orders/domain/order-status';
+import {
+  ORDER_STATE_MACHINE,
+  planCancellation,
+} from '../../../src/modules/orders/domain/order-status';
 import { PAYMENT_STATE_MACHINE } from '../../../src/modules/payments/domain/payment-status';
 
 describe('order state machine', () => {
@@ -22,7 +25,9 @@ describe('order state machine', () => {
   });
 
   it('throws InvalidTransitionError for illegal edges', () => {
-    expect(() => ORDER_STATE_MACHINE.assert('COMPLETED', 'FULFILLING')).toThrow(InvalidTransitionError);
+    expect(() => ORDER_STATE_MACHINE.assert('COMPLETED', 'FULFILLING')).toThrow(
+      InvalidTransitionError,
+    );
   });
 
   it('lists the source states of a target', () => {

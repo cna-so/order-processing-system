@@ -20,7 +20,12 @@ describe('idempotency keys (PostgreSQL)', () => {
   beforeEach(() => resetDatabase(prisma));
   afterAll(() => prisma.$disconnect());
 
-  function placeOrderTx(productId: string, key: string, requestHash = HASH_A, failAfterBegin = false) {
+  function placeOrderTx(
+    productId: string,
+    key: string,
+    requestHash = HASH_A,
+    failAfterBegin = false,
+  ) {
     const price = Money.of(1000n, 'USD');
     return uow.run(async (tx) => {
       const begin = await tx.idempotency.begin({ customerId: 'c1', key, requestHash });
@@ -33,7 +38,14 @@ describe('idempotency keys (PostgreSQL)', () => {
         total: price,
         paymentReference: null,
         items: [
-          { productId, productName: 'x', productType: 'PHYSICAL', quantity: 1, unitPrice: price, lineTotal: price },
+          {
+            productId,
+            productName: 'x',
+            productType: 'PHYSICAL',
+            quantity: 1,
+            unitPrice: price,
+            lineTotal: price,
+          },
         ],
       });
       await tx.idempotency.attachOrder(begin.keyId, order.id);
@@ -44,7 +56,9 @@ describe('idempotency keys (PostgreSQL)', () => {
 
   it('creates exactly one order for 20 concurrent requests with the same key', async () => {
     const product = await createProduct(prisma, { stock: 5 });
-    const results = await Promise.all(Array.from({ length: 20 }, () => placeOrderTx(product.id, 'key-1')));
+    const results = await Promise.all(
+      Array.from({ length: 20 }, () => placeOrderTx(product.id, 'key-1')),
+    );
 
     expect(new Set(results.map((r) => r.orderId)).size).toBe(1);
     expect(results.filter((r) => r.created)).toHaveLength(1);
@@ -63,7 +77,9 @@ describe('idempotency keys (PostgreSQL)', () => {
 
   it('forgets the key when the creating transaction rolls back', async () => {
     const product = await createProduct(prisma, { stock: 5 });
-    await expect(placeOrderTx(product.id, 'key-3', HASH_A, true)).rejects.toThrow('simulated crash');
+    await expect(placeOrderTx(product.id, 'key-3', HASH_A, true)).rejects.toThrow(
+      'simulated crash',
+    );
     expect(await prisma.order.count()).toBe(0);
     expect(await prisma.idempotencyKey.count()).toBe(0);
 
@@ -104,7 +120,9 @@ describe('outbox and inbox (PostgreSQL)', () => {
   it('hands each message to exactly one of several concurrent relays', async () => {
     const ids = await enqueue(25);
     const batches = await Promise.all(
-      Array.from({ length: 5 }, () => uow.run((tx) => tx.outbox.claimBatch({ limit: 10, leaseMs: 60_000 }))),
+      Array.from({ length: 5 }, () =>
+        uow.run((tx) => tx.outbox.claimBatch({ limit: 10, leaseMs: 60_000 })),
+      ),
     );
     const claimed = batches.flat().map((m) => m.id);
 
@@ -115,10 +133,17 @@ describe('outbox and inbox (PostgreSQL)', () => {
 
   it('does not re-deliver a leased message until the lease expires', async () => {
     const [id] = await enqueue(1);
-    expect(await uow.run((tx) => tx.outbox.claimBatch({ limit: 5, leaseMs: 60_000 }))).toHaveLength(1);
-    expect(await uow.run((tx) => tx.outbox.claimBatch({ limit: 5, leaseMs: 60_000 }))).toHaveLength(0);
+    expect(await uow.run((tx) => tx.outbox.claimBatch({ limit: 5, leaseMs: 60_000 }))).toHaveLength(
+      1,
+    );
+    expect(await uow.run((tx) => tx.outbox.claimBatch({ limit: 5, leaseMs: 60_000 }))).toHaveLength(
+      0,
+    );
 
-    await prisma.outboxEvent.update({ where: { id: id! }, data: { lockedUntil: new Date(Date.now() - 1000) } });
+    await prisma.outboxEvent.update({
+      where: { id: id! },
+      data: { lockedUntil: new Date(Date.now() - 1000) },
+    });
     const again = await uow.run((tx) => tx.outbox.claimBatch({ limit: 5, leaseMs: 60_000 }));
     expect(again.map((m) => m.id)).toEqual([id]);
     expect(again[0]!.attempts).toBe(2);
@@ -131,14 +156,18 @@ describe('outbox and inbox (PostgreSQL)', () => {
       await tx.outbox.markFailed({ id: failed!, error: 'broker down', retryDelayMs: 60_000 });
     });
 
-    expect(await uow.run((tx) => tx.outbox.claimBatch({ limit: 10, leaseMs: 1000 }))).toHaveLength(0);
+    expect(await uow.run((tx) => tx.outbox.claimBatch({ limit: 10, leaseMs: 1000 }))).toHaveLength(
+      0,
+    );
     expect(await uow.run((tx) => tx.outbox.countPending())).toBe(1);
   });
 
   it('records a consumed message only once, even under concurrency', async () => {
     const messageId = randomUUID();
     const results = await Promise.all(
-      Array.from({ length: 10 }, () => uow.run((tx) => tx.inbox.tryRecord('payment.process', messageId))),
+      Array.from({ length: 10 }, () =>
+        uow.run((tx) => tx.inbox.tryRecord('payment.process', messageId)),
+      ),
     );
     expect(results.filter(Boolean)).toHaveLength(1);
     expect(await uow.run((tx) => tx.inbox.tryRecord('fulfillment.process', messageId))).toBe(true);

@@ -1,8 +1,5 @@
 import type { PrismaTx } from '../../../infrastructure/database/prisma.service';
-import type {
-  InventoryRepository,
-  ReserveResult,
-} from '../application/ports/inventory.repository';
+import type { InventoryRepository, ReserveResult } from '../application/ports/inventory.repository';
 
 export class PrismaInventoryRepository implements InventoryRepository {
   constructor(private readonly db: PrismaTx) {}

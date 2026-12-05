@@ -1,9 +1,5 @@
 export type DomainErrorKind =
-  | 'NOT_FOUND'
-  | 'CONFLICT'
-  | 'VALIDATION'
-  | 'INVALID_STATE'
-  | 'UNPROCESSABLE';
+  'NOT_FOUND' | 'CONFLICT' | 'VALIDATION' | 'INVALID_STATE' | 'UNPROCESSABLE';
 
 export abstract class DomainError extends Error {
   constructor(

@@ -1,8 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import {
-  PRODUCT_REPOSITORY,
-  type ProductRepository,
-} from './ports/product.repository';
+import { PRODUCT_REPOSITORY, type ProductRepository } from './ports/product.repository';
 import type { Product } from '../domain/product';
 import { ProductResourceNotFoundError } from '../domain/product.errors';
 

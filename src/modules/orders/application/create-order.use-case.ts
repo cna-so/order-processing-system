@@ -93,7 +93,10 @@ export class CreateOrderUseCase {
         type: ORDER_EVENT_TYPES.ORDER_CREATED,
         data: {
           itemCount: items.length,
-          total: { amountMinor: order.total.amountMinor.toString(), currency: order.total.currency },
+          total: {
+            amountMinor: order.total.amountMinor.toString(),
+            currency: order.total.currency,
+          },
         },
         correlationId: command.correlationId,
         actor: 'api',

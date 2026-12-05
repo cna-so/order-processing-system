@@ -84,15 +84,18 @@ export class PrismaOrderQueryRepository implements OrderQueryRepository {
     const conditions: Prisma.Sql[] = [];
     if (query.customerId) conditions.push(Prisma.sql`o.customer_id = ${query.customerId}`);
     if (query.status) conditions.push(Prisma.sql`o.status = ${query.status}::order_status`);
-    if (query.createdFrom) conditions.push(Prisma.sql`o.created_at >= ${query.createdFrom}::timestamptz`);
-    if (query.createdTo) conditions.push(Prisma.sql`o.created_at < ${query.createdTo}::timestamptz`);
+    if (query.createdFrom)
+      conditions.push(Prisma.sql`o.created_at >= ${query.createdFrom}::timestamptz`);
+    if (query.createdTo)
+      conditions.push(Prisma.sql`o.created_at < ${query.createdTo}::timestamptz`);
     if (query.cursor) {
       const cursor = decodeCursor(query.cursor);
       conditions.push(
         Prisma.sql`(o.created_at, o.id) < (${cursor.createdAt}::timestamptz, ${cursor.id}::uuid)`,
       );
     }
-    const where = conditions.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conditions, ' AND ')}` : Prisma.empty;
+    const where =
+      conditions.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conditions, ' AND ')}` : Prisma.empty;
 
     const rows = await this.db.$queryRaw<SummaryRow[]>(Prisma.sql`
       SELECT o.id, o.customer_id, o.status::text AS status, o.currency::text AS currency,

@@ -55,10 +55,14 @@ function setup(timeoutMs = 1000) {
 }
 
 const input = { orderId: 'o1', messageId: 'm1', correlationId: 'corr-1' };
-const eventTypes = (tx: ReturnType<typeof makeTx>) => tx.events.append.mock.calls.map((c) => c[0].type);
+const eventTypes = (tx: ReturnType<typeof makeTx>) =>
+  tx.events.append.mock.calls.map((c) => c[0].type);
 
 /** Wires the claim step and the record step of process() for an order that starts PENDING. */
-function arrangeFreshOrder(tx: ReturnType<typeof makeTx>, orderOverrides: Record<string, unknown> = {}) {
+function arrangeFreshOrder(
+  tx: ReturnType<typeof makeTx>,
+  orderOverrides: Record<string, unknown> = {},
+) {
   tx.orders.lockHeader
     .mockResolvedValueOnce(order('PENDING', orderOverrides))
     .mockResolvedValueOnce(order('PAYMENT_PROCESSING', orderOverrides));
@@ -81,7 +85,11 @@ describe('PaymentProcessor.process', () => {
       customerReference: 'ref-1',
     });
     expect(eventTypes(tx)).toEqual(['PAYMENT_STARTED', 'PAYMENT_SUCCEEDED']);
-    expect(tx.orders.transition).toHaveBeenLastCalledWith({ orderId: 'o1', to: 'PAID', from: ['PAYMENT_PROCESSING'] });
+    expect(tx.orders.transition).toHaveBeenLastCalledWith({
+      orderId: 'o1',
+      to: 'PAID',
+      from: ['PAYMENT_PROCESSING'],
+    });
     expect(tx.outbox.enqueue).toHaveBeenCalledWith({
       aggregateId: 'o1',
       type: 'payment.succeeded',
@@ -113,7 +121,11 @@ describe('PaymentProcessor.process', () => {
 
     expect(await processor.process(input)).toBe('UNKNOWN');
     expect(gateway.charge).toHaveBeenCalledTimes(1);
-    expect(tx.payments.transition).toHaveBeenCalledWith({ paymentId: 'p1', from: ['PENDING'], to: 'UNKNOWN' });
+    expect(tx.payments.transition).toHaveBeenCalledWith({
+      paymentId: 'p1',
+      from: ['PENDING'],
+      to: 'UNKNOWN',
+    });
     expect(tx.outbox.enqueue).toHaveBeenCalledWith({
       aggregateId: 'o1',
       type: 'payment.unknown',
@@ -190,7 +202,11 @@ describe('PaymentProcessor.process', () => {
     gateway.charge.mockResolvedValue({ kind: 'DECLINED', reason: 'no funds' });
 
     expect(await processor.process(input)).toBe('CANCELLED');
-    expect(tx.orders.transition).toHaveBeenLastCalledWith({ orderId: 'o1', to: 'CANCELLED', from: ['PAYMENT_FAILED'] });
+    expect(tx.orders.transition).toHaveBeenLastCalledWith({
+      orderId: 'o1',
+      to: 'CANCELLED',
+      from: ['PAYMENT_FAILED'],
+    });
     expect(eventTypes(tx)).toEqual(['PAYMENT_STARTED', 'PAYMENT_FAILED', 'ORDER_CANCELLED']);
   });
 
@@ -219,7 +235,11 @@ describe('PaymentProcessor.reconcile', () => {
     expect(gateway.lookup).toHaveBeenCalledWith('pay_o1_1');
     expect(gateway.charge).not.toHaveBeenCalled();
     expect(eventTypes(tx)).toEqual(['PAYMENT_RECONCILED', 'PAYMENT_SUCCEEDED']);
-    expect(tx.orders.transition).toHaveBeenLastCalledWith({ orderId: 'o1', to: 'PAID', from: ['PAYMENT_UNKNOWN'] });
+    expect(tx.orders.transition).toHaveBeenLastCalledWith({
+      orderId: 'o1',
+      to: 'PAID',
+      from: ['PAYMENT_UNKNOWN'],
+    });
   });
 
   it('fails the order when the provider reports a decline', async () => {
@@ -242,7 +262,9 @@ describe('PaymentProcessor.reconcile', () => {
     const early = setup();
     arrange(early.tx);
     early.gateway.lookup.mockResolvedValue({ kind: 'NOT_FOUND' });
-    await expect(early.processor.reconcile({ ...reconcileInput, attempt: 1 })).rejects.toThrow(PaymentStillPendingError);
+    await expect(early.processor.reconcile({ ...reconcileInput, attempt: 1 })).rejects.toThrow(
+      PaymentStillPendingError,
+    );
 
     const late = setup();
     arrange(late.tx);

@@ -7,7 +7,11 @@ import type {
 export class PrismaIdempotencyRepository implements IdempotencyRepository {
   constructor(private readonly db: PrismaTx) {}
 
-  async begin(input: { customerId: string; key: string; requestHash: string }): Promise<IdempotencyBegin> {
+  async begin(input: {
+    customerId: string;
+    key: string;
+    requestHash: string;
+  }): Promise<IdempotencyBegin> {
     // A concurrent duplicate blocks here until the first transaction commits or rolls back.
     const inserted = await this.db.$queryRaw<{ id: string }[]>`
       INSERT INTO idempotency_keys (customer_id, key, request_hash)

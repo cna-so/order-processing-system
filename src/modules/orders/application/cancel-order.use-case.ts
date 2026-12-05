@@ -13,7 +13,10 @@ export type CancelOutcome = 'CANCELLED' | 'CANCELLATION_REQUESTED';
 export class CancelOrderUseCase {
   constructor(@Inject(UNIT_OF_WORK) private readonly uow: UnitOfWork) {}
 
-  execute(input: { orderId: string; correlationId: string }): Promise<{ order: OrderHeader; outcome: CancelOutcome }> {
+  execute(input: {
+    orderId: string;
+    correlationId: string;
+  }): Promise<{ order: OrderHeader; outcome: CancelOutcome }> {
     const { orderId, correlationId } = input;
     return this.uow.run(async (tx) => {
       const order = await tx.orders.lockHeader(orderId);
@@ -31,10 +34,22 @@ export class CancelOrderUseCase {
 
       if (plan === 'CANCEL_NOW') {
         await tx.items.cancelUnstarted(orderId);
-        const moved = await tx.orders.transition({ orderId, to: 'CANCELLED', from: [order.status] });
+        const moved = await tx.orders.transition({
+          orderId,
+          to: 'CANCELLED',
+          from: [order.status],
+        });
         if (!moved) throw new Error(`Order ${orderId} could not be cancelled from ${order.status}`);
-        await tx.events.append({ ...base, type: ORDER_EVENT_TYPES.CANCEL_REQUESTED, data: { status: order.status } });
-        await tx.events.append({ ...base, type: ORDER_EVENT_TYPES.ORDER_CANCELLED, data: { reason: 'Cancelled by request' } });
+        await tx.events.append({
+          ...base,
+          type: ORDER_EVENT_TYPES.CANCEL_REQUESTED,
+          data: { status: order.status },
+        });
+        await tx.events.append({
+          ...base,
+          type: ORDER_EVENT_TYPES.ORDER_CANCELLED,
+          data: { reason: 'Cancelled by request' },
+        });
         return { order: await reload(), outcome: 'CANCELLED' as const };
       }
 
@@ -42,13 +57,19 @@ export class CancelOrderUseCase {
       if (!(await tx.orders.markCancelRequested(orderId))) {
         throw new CancellationNotAllowedError(orderId, order.status);
       }
-      await tx.events.append({ ...base, type: ORDER_EVENT_TYPES.CANCEL_REQUESTED, data: { status: order.status } });
+      await tx.events.append({
+        ...base,
+        type: ORDER_EVENT_TYPES.CANCEL_REQUESTED,
+        data: { status: order.status },
+      });
 
       switch (order.status) {
         case 'PAID':
           await tx.outbox.enqueue({
-            aggregateId: orderId, type: MESSAGE_TYPES.ORDER_COMPENSATION_REQUESTED,
-            payload: { orderId, reason: 'Cancellation requested after payment' }, correlationId,
+            aggregateId: orderId,
+            type: MESSAGE_TYPES.ORDER_COMPENSATION_REQUESTED,
+            payload: { orderId, reason: 'Cancellation requested after payment' },
+            correlationId,
           });
           break;
         case 'FULFILLING':

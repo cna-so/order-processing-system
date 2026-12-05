@@ -2,7 +2,11 @@ import { Injectable } from '@nestjs/common';
 import type { TransactionContext } from '../../../../shared/application/transaction-context';
 import { ORDER_EVENT_TYPES } from '../../../events/domain/order-event';
 import { InvalidItemConfigurationError } from '../../domain/item-processing.errors';
-import type { ItemProcessingContext, ItemProcessingEvent, ItemProcessor } from '../ports/item-processor';
+import type {
+  ItemProcessingContext,
+  ItemProcessingEvent,
+  ItemProcessor,
+} from '../ports/item-processor';
 
 /**
  * SUBSCRIPTION: activates or extends the customer's subscription by
@@ -20,7 +24,9 @@ export class SubscriptionItemProcessor implements ItemProcessor {
     const product = await tx.products.findById(item.productId);
     const days = product?.subscriptionDays ?? 0;
     if (days <= 0) {
-      throw new InvalidItemConfigurationError(`Product ${item.productId} has no subscription duration`);
+      throw new InvalidItemConfigurationError(
+        `Product ${item.productId} has no subscription duration`,
+      );
     }
 
     const totalDays = days * item.quantity;

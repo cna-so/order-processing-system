@@ -1,5 +1,9 @@
 import {
-  Inject, Injectable, Logger, type OnApplicationShutdown, type OnModuleInit,
+  Inject,
+  Injectable,
+  Logger,
+  type OnApplicationShutdown,
+  type OnModuleInit,
 } from '@nestjs/common';
 import { ID_GENERATOR, type IdGenerator } from '../../../shared/application/id-generator';
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work';
@@ -35,21 +39,29 @@ export class LeaseReaper implements OnModuleInit, OnApplicationShutdown {
       for (const { itemId, orderId } of reclaimed) {
         const correlationId = this.ids.uuid();
         await tx.events.append({
-          orderId, orderItemId: itemId, type: ORDER_EVENT_TYPES.LEASE_EXPIRED,
-          data: {}, correlationId, actor: 'lease-reaper',
+          orderId,
+          orderItemId: itemId,
+          type: ORDER_EVENT_TYPES.LEASE_EXPIRED,
+          data: {},
+          correlationId,
+          actor: 'lease-reaper',
         });
         const order = await tx.orders.findHeader(orderId);
         if (order?.cancelRequested) {
           if (compensating.has(orderId)) continue;
           compensating.add(orderId);
           await tx.outbox.enqueue({
-            aggregateId: orderId, type: MESSAGE_TYPES.ORDER_COMPENSATION_REQUESTED,
-            payload: { orderId, reason: 'Item lease expired on a cancelled order' }, correlationId,
+            aggregateId: orderId,
+            type: MESSAGE_TYPES.ORDER_COMPENSATION_REQUESTED,
+            payload: { orderId, reason: 'Item lease expired on a cancelled order' },
+            correlationId,
           });
         } else {
           await tx.outbox.enqueue({
-            aggregateId: orderId, type: MESSAGE_TYPES.ITEM_PROCESS_REQUESTED,
-            payload: { orderId, itemId }, correlationId,
+            aggregateId: orderId,
+            type: MESSAGE_TYPES.ITEM_PROCESS_REQUESTED,
+            payload: { orderId, itemId },
+            correlationId,
           });
         }
       }

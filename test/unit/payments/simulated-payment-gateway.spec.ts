@@ -14,7 +14,10 @@ describe('simulated payment rules', () => {
   });
 
   it('shows the client UNKNOWN when the response is lost', () => {
-    expect(toChargeOutcome('SUCCEEDED', 'r1')).toEqual({ kind: 'SUCCEEDED', transactionId: 'txn_r1' });
+    expect(toChargeOutcome('SUCCEEDED', 'r1')).toEqual({
+      kind: 'SUCCEEDED',
+      transactionId: 'txn_r1',
+    });
     expect(toChargeOutcome('DECLINED', 'r1').kind).toBe('DECLINED');
     expect(toChargeOutcome('TIMEOUT_SUCCEEDED', 'r1')).toEqual({ kind: 'UNKNOWN' });
     expect(toChargeOutcome('TIMEOUT_DECLINED', 'r1')).toEqual({ kind: 'UNKNOWN' });
@@ -22,7 +25,10 @@ describe('simulated payment rules', () => {
 
   it('reveals a lost-response charge from the second lookup on', () => {
     expect(toLookupOutcome('TIMEOUT_SUCCEEDED', 0, 'r1')).toEqual({ kind: 'PENDING' });
-    expect(toLookupOutcome('TIMEOUT_SUCCEEDED', 1, 'r1')).toEqual({ kind: 'SUCCEEDED', transactionId: 'txn_r1' });
+    expect(toLookupOutcome('TIMEOUT_SUCCEEDED', 1, 'r1')).toEqual({
+      kind: 'SUCCEEDED',
+      transactionId: 'txn_r1',
+    });
     expect(toLookupOutcome('TIMEOUT_DECLINED', 1, 'r1').kind).toBe('DECLINED');
     expect(toLookupOutcome('SUCCEEDED', 0, 'r1').kind).toBe('SUCCEEDED');
   });

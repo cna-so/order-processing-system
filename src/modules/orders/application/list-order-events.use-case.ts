@@ -2,10 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { OrderEventRepository } from '../../events/application/ports/order-event.repository';
 import { ORDER_EVENT_REPOSITORY } from '../../events/application/ports/order-event.tokens';
 import type { OrderEventRecord } from '../../events/domain/order-event';
-import {
-  ORDER_QUERY_REPOSITORY,
-  type OrderQueryRepository,
-} from './ports/order-query.repository';
+import { ORDER_QUERY_REPOSITORY, type OrderQueryRepository } from './ports/order-query.repository';
 import { OrderNotFoundError } from '../domain/order.errors';
 
 const MAX_EVENTS_PER_PAGE = 100;
@@ -17,7 +14,11 @@ export class ListOrderEventsUseCase {
     @Inject(ORDER_QUERY_REPOSITORY) private readonly queries: OrderQueryRepository,
   ) {}
 
-  async execute(input: { orderId: string; afterId?: string; limit?: number }): Promise<OrderEventRecord[]> {
+  async execute(input: {
+    orderId: string;
+    afterId?: string;
+    limit?: number;
+  }): Promise<OrderEventRecord[]> {
     const events = await this.events.list({
       orderId: input.orderId,
       afterId: input.afterId ? BigInt(input.afterId) : undefined,

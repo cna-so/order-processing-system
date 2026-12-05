@@ -37,7 +37,9 @@ export async function createOrder(
       totalMinor: total,
       status: options.status ?? 'FULFILLING',
       cancelRequested: options.cancelRequested ?? false,
-      ...(options.paymentReference !== undefined ? { paymentReference: options.paymentReference } : {}),
+      ...(options.paymentReference !== undefined
+        ? { paymentReference: options.paymentReference }
+        : {}),
       items: {
         create: options.lines.map((l) => ({
           productId: l.productId,

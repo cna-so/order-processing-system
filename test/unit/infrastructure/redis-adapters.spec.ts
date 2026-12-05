@@ -47,12 +47,26 @@ describe('RedisRateLimiter', () => {
     const eval_ = jest.fn().mockResolvedValueOnce([5, 60000]).mockResolvedValueOnce([6, 42000]);
     const limiter = new RedisRateLimiter(fakeRedis({ eval: eval_ }));
 
-    expect(await limiter.consume('c1', 5, 60)).toEqual({ allowed: true, remaining: 0, retryAfterSeconds: 0 });
-    expect(await limiter.consume('c1', 5, 60)).toEqual({ allowed: false, remaining: 0, retryAfterSeconds: 42 });
+    expect(await limiter.consume('c1', 5, 60)).toEqual({
+      allowed: true,
+      remaining: 0,
+      retryAfterSeconds: 0,
+    });
+    expect(await limiter.consume('c1', 5, 60)).toEqual({
+      allowed: false,
+      remaining: 0,
+      retryAfterSeconds: 42,
+    });
   });
 
   it('fails open when Redis is unavailable', async () => {
-    const limiter = new RedisRateLimiter(fakeRedis({ eval: jest.fn().mockRejectedValue(new Error('down')) }));
-    expect(await limiter.consume('c1', 5, 60)).toEqual({ allowed: true, remaining: 5, retryAfterSeconds: 0 });
+    const limiter = new RedisRateLimiter(
+      fakeRedis({ eval: jest.fn().mockRejectedValue(new Error('down')) }),
+    );
+    expect(await limiter.consume('c1', 5, 60)).toEqual({
+      allowed: true,
+      remaining: 5,
+      retryAfterSeconds: 0,
+    });
   });
 });

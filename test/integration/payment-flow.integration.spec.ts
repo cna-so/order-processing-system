@@ -44,7 +44,9 @@ describe('payment processing (PostgreSQL)', () => {
   const outboxTypes = async () =>
     (await prisma.outboxEvent.findMany({ orderBy: { createdAt: 'asc' } })).map((row) => row.type);
   const eventTypes = async (orderId: string) =>
-    (await prisma.orderEvent.findMany({ where: { orderId }, orderBy: { id: 'asc' } })).map((row) => row.type);
+    (await prisma.orderEvent.findMany({ where: { orderId }, orderBy: { id: 'asc' } })).map(
+      (row) => row.type,
+    );
   const orderOf = (orderId: string) => prisma.order.findUniqueOrThrow({ where: { id: orderId } });
   const paymentOf = (orderId: string) => prisma.payment.findUniqueOrThrow({ where: { orderId } });
 
@@ -77,7 +79,8 @@ describe('payment processing (PostgreSQL)', () => {
     const results = await Promise.all(Array.from({ length: 8 }, () => pay(order.id, messageId)));
 
     expect(results.filter((r) => r === 'PAID')).toHaveLength(1);
-    for (const r of results.filter((x) => x !== 'PAID')) expect(['DUPLICATE', 'SKIPPED']).toContain(r);
+    for (const r of results.filter((x) => x !== 'PAID'))
+      expect(['DUPLICATE', 'SKIPPED']).toContain(r);
 
     expect(await prisma.simulatedProviderCharge.count()).toBe(1);
     expect(await prisma.payment.count()).toBe(1);
@@ -103,7 +106,9 @@ describe('payment processing (PostgreSQL)', () => {
 
     expect((await orderOf(order.id)).status).toBe('PAYMENT_UNKNOWN');
     expect((await paymentOf(order.id)).status).toBe('UNKNOWN');
-    const announcement = await prisma.outboxEvent.findFirstOrThrow({ where: { type: 'payment.unknown' } });
+    const announcement = await prisma.outboxEvent.findFirstOrThrow({
+      where: { type: 'payment.unknown' },
+    });
     expect(announcement.availableAt.getTime()).toBeGreaterThan(Date.now());
 
     await expect(reconcile(order.id)).rejects.toThrow(PaymentStillPendingError);

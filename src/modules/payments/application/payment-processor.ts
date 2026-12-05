@@ -67,14 +67,19 @@ export class PaymentProcessor {
     @Inject(APP_CONFIG) private readonly config: Pick<AppConfig, 'PAYMENT_TIMEOUT_MS'>,
   ) {}
 
-  async process(input: { orderId: string; messageId: string; correlationId: string }): Promise<PaymentResult> {
+  async process(input: {
+    orderId: string;
+    messageId: string;
+    correlationId: string;
+  }): Promise<PaymentResult> {
     const start = await this.uow.run((tx) => this.claim(tx, input));
     if (start.kind === 'SKIP') return 'SKIPPED';
 
     const outcome = await this.charge(start);
 
     return this.uow.run(async (tx) => {
-      if (!(await tx.inbox.tryRecord(PAYMENT_PROCESS_CONSUMER, input.messageId))) return 'DUPLICATE';
+      if (!(await tx.inbox.tryRecord(PAYMENT_PROCESS_CONSUMER, input.messageId)))
+        return 'DUPLICATE';
       const order = await tx.orders.lockHeader(input.orderId);
       const payment = await tx.payments.lockByOrderId(input.orderId);
       if (!order || !payment || order.status !== 'PAYMENT_PROCESSING') return 'SKIPPED';
@@ -103,10 +108,16 @@ export class PaymentProcessor {
     const outcome = this.toOutcome(lookup, input.attempt);
 
     return this.uow.run(async (tx) => {
-      if (!(await tx.inbox.tryRecord(PAYMENT_RECONCILE_CONSUMER, input.messageId))) return 'DUPLICATE';
+      if (!(await tx.inbox.tryRecord(PAYMENT_RECONCILE_CONSUMER, input.messageId)))
+        return 'DUPLICATE';
       const order = await tx.orders.lockHeader(input.orderId);
       const payment = await tx.payments.lockByOrderId(input.orderId);
-      if (!order || !payment || payment.status !== 'UNKNOWN' || order.status !== 'PAYMENT_UNKNOWN') {
+      if (
+        !order ||
+        !payment ||
+        payment.status !== 'UNKNOWN' ||
+        order.status !== 'PAYMENT_UNKNOWN'
+      ) {
         return 'SKIPPED';
       }
       return this.applyOutcome(tx, {
@@ -170,7 +181,9 @@ export class PaymentProcessor {
       timer = setTimeout(() => resolve({ kind: 'UNKNOWN' }), this.config.PAYMENT_TIMEOUT_MS);
     });
     try {
-      const attempt = this.gateway.charge(request).catch((): ChargeOutcome => ({ kind: 'UNKNOWN' }));
+      const attempt = this.gateway
+        .charge(request)
+        .catch((): ChargeOutcome => ({ kind: 'UNKNOWN' }));
       return await Promise.race([attempt, timeout]);
     } finally {
       if (timer) clearTimeout(timer);
@@ -209,21 +222,31 @@ export class PaymentProcessor {
         if (!recorded) return 'SKIPPED';
         await this.moveOrder(tx, order.id, 'PAID', from);
         if (reconciled) {
-          await tx.events.append({ ...base, type: ORDER_EVENT_TYPES.PAYMENT_RECONCILED, data: { outcome: 'SUCCEEDED' } });
+          await tx.events.append({
+            ...base,
+            type: ORDER_EVENT_TYPES.PAYMENT_RECONCILED,
+            data: { outcome: 'SUCCEEDED' },
+          });
         }
         await tx.events.append({
           ...base,
           type: ORDER_EVENT_TYPES.PAYMENT_SUCCEEDED,
           data: {
             transactionId: outcome.transactionId,
-            amount: { amountMinor: payment.amount.amountMinor.toString(), currency: payment.amount.currency },
+            amount: {
+              amountMinor: payment.amount.amountMinor.toString(),
+              currency: payment.amount.currency,
+            },
           },
         });
         if (order.cancelRequested) {
           await tx.outbox.enqueue({
             aggregateId: order.id,
             type: MESSAGE_TYPES.ORDER_COMPENSATION_REQUESTED,
-            payload: { orderId: order.id, reason: 'Cancellation requested while payment was in flight' },
+            payload: {
+              orderId: order.id,
+              reason: 'Cancellation requested while payment was in flight',
+            },
             correlationId,
           });
         } else {
@@ -247,9 +270,17 @@ export class PaymentProcessor {
         if (!recorded) return 'SKIPPED';
         await this.moveOrder(tx, order.id, 'PAYMENT_FAILED', from, outcome.reason);
         if (reconciled) {
-          await tx.events.append({ ...base, type: ORDER_EVENT_TYPES.PAYMENT_RECONCILED, data: { outcome: 'DECLINED' } });
+          await tx.events.append({
+            ...base,
+            type: ORDER_EVENT_TYPES.PAYMENT_RECONCILED,
+            data: { outcome: 'DECLINED' },
+          });
         }
-        await tx.events.append({ ...base, type: ORDER_EVENT_TYPES.PAYMENT_FAILED, data: { reason: outcome.reason } });
+        await tx.events.append({
+          ...base,
+          type: ORDER_EVENT_TYPES.PAYMENT_FAILED,
+          data: { reason: outcome.reason },
+        });
         if (order.cancelRequested) {
           await this.moveOrder(tx, order.id, 'CANCELLED', 'PAYMENT_FAILED');
           await tx.events.append({

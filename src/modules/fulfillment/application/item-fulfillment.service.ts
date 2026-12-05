@@ -1,14 +1,20 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../../../config/app-config';
 import { CLOCK, type Clock } from '../../../shared/application/clock';
-import { DISTRIBUTED_LOCK, type DistributedLock } from '../../../shared/application/distributed-lock';
+import {
+  DISTRIBUTED_LOCK,
+  type DistributedLock,
+} from '../../../shared/application/distributed-lock';
 import type { TransactionContext } from '../../../shared/application/transaction-context';
 import { UNIT_OF_WORK, type UnitOfWork } from '../../../shared/application/unit-of-work';
 import { NonRetryableError } from '../../../shared/errors/non-retryable.error';
 import { ORDER_EVENT_TYPES } from '../../events/domain/order-event';
 import { MESSAGE_TYPES } from '../../messaging/contracts/message-types';
 import { refreshOrderStatus } from '../../orders/application/refresh-order-status';
-import type { ClaimRejection, ItemLease } from '../../orders/application/ports/order-item.repository';
+import type {
+  ClaimRejection,
+  ItemLease,
+} from '../../orders/application/ports/order-item.repository';
 import type { OrderItemSnapshot } from '../../orders/domain/order';
 import type { ProductType } from '../../products/domain/product';
 import {
@@ -51,13 +57,24 @@ export class ItemFulfillmentService {
     @Inject(DISTRIBUTED_LOCK) private readonly lock: DistributedLock,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(ITEM_PROCESSORS) processors: readonly ItemProcessor[],
-    @Inject(APP_CONFIG) private readonly config: Pick<AppConfig, 'WORKER_ID' | 'LEASE_SECONDS' | 'MAX_DELIVERY_ATTEMPTS'>,
+    @Inject(APP_CONFIG)
+    private readonly config: Pick<
+      AppConfig,
+      'WORKER_ID' | 'LEASE_SECONDS' | 'MAX_DELIVERY_ATTEMPTS'
+    >,
   ) {
     this.processors = new Map(processors.map((processor) => [processor.type, processor]));
   }
 
-  async process(input: { orderId: string; itemId: string; correlationId: string }): Promise<ItemOutcome> {
-    const attempt = await this.lock.tryAcquire(`lock:item:${input.itemId}`, this.config.LEASE_SECONDS * 1000);
+  async process(input: {
+    orderId: string;
+    itemId: string;
+    correlationId: string;
+  }): Promise<ItemOutcome> {
+    const attempt = await this.lock.tryAcquire(
+      `lock:item:${input.itemId}`,
+      this.config.LEASE_SECONDS * 1000,
+    );
     if (attempt.status === 'BUSY') {
       throw new ItemNotReadyError(`Item ${input.itemId} is being processed by another worker`);
     }
@@ -74,7 +91,11 @@ export class ItemFulfillmentService {
 
     // Step 1: claim in its own short transaction so the lease is visible to everyone.
     const claim = await this.uow.run(async (tx) => {
-      const result = await tx.items.claim({ itemId, workerId, leaseSeconds: this.config.LEASE_SECONDS });
+      const result = await tx.items.claim({
+        itemId,
+        workerId,
+        leaseSeconds: this.config.LEASE_SECONDS,
+      });
       if (result.kind === 'CLAIMED') {
         await tx.events.append({
           orderId: result.item.orderId,
@@ -102,7 +123,8 @@ export class ItemFulfillmentService {
       await this.uow.run((tx) => this.execute(tx, context));
       return { result: 'COMPLETED', productType: item.productType };
     } catch (error) {
-      if (error instanceof LeaseLostError) return { result: 'LEASE_LOST', productType: item.productType };
+      if (error instanceof LeaseLostError)
+        return { result: 'LEASE_LOST', productType: item.productType };
       // Step 3: the effects rolled back; record the failure in a fresh transaction.
       return this.recordFailure(context, error);
     }
@@ -147,7 +169,10 @@ export class ItemFulfillmentService {
     const message = error instanceof Error ? error.message : String(error);
     const permanent = error instanceof PermanentItemError || error instanceof NonRetryableError;
     const exhausted = item.attempts >= this.config.MAX_DELIVERY_ATTEMPTS;
-    const outcome = (result: ItemResult): ItemOutcome => ({ result, productType: item.productType });
+    const outcome = (result: ItemResult): ItemOutcome => ({
+      result,
+      productType: item.productType,
+    });
 
     return this.uow.run(async (tx) => {
       await tx.orders.lockHeader(item.orderId);
@@ -167,7 +192,8 @@ export class ItemFulfillmentService {
       }
 
       const retryAt = new Date(this.clock.now().getTime() + itemRetryDelayMs(item.attempts));
-      if (!(await tx.items.release({ ...lease, error: message, retryAt }))) return outcome('LEASE_LOST');
+      if (!(await tx.items.release({ ...lease, error: message, retryAt })))
+        return outcome('LEASE_LOST');
       await tx.events.append({
         orderId: item.orderId,
         orderItemId: item.id,

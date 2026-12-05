@@ -21,7 +21,11 @@ export function assertOrderRetryable(order: RetryOrderView): void {
     throw new OrderNotRetryableError(order.id, order.status, 'cancellation was requested');
   }
   if (!RETRYABLE_ORDER.has(order.status)) {
-    throw new OrderNotRetryableError(order.id, order.status, `status ${order.status} is not retryable`);
+    throw new OrderNotRetryableError(
+      order.id,
+      order.status,
+      `status ${order.status} is not retryable`,
+    );
   }
 }
 

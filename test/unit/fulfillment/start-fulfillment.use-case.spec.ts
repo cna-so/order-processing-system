@@ -1,13 +1,20 @@
 import { StartFulfillmentUseCase } from '../../../src/modules/fulfillment/application/start-fulfillment.use-case';
 import { NonRetryableError } from '../../../src/shared/errors/non-retryable.error';
 
-function setup(order: Record<string, unknown> | null, itemStatuses: string[] = ['PENDING', 'PENDING']) {
+function setup(
+  order: Record<string, unknown> | null,
+  itemStatuses: string[] = ['PENDING', 'PENDING'],
+) {
   const tx = {
     inbox: { tryRecord: jest.fn().mockResolvedValue(true) },
     orders: {
-      lockHeader: jest.fn().mockResolvedValue(order && { id: 'o1', status: 'PAID', cancelRequested: false, ...order }),
+      lockHeader: jest
+        .fn()
+        .mockResolvedValue(order && { id: 'o1', status: 'PAID', cancelRequested: false, ...order }),
       transition: jest.fn().mockResolvedValue(true),
-      findItems: jest.fn().mockResolvedValue(itemStatuses.map((status, n) => ({ id: `i${n}`, status }))),
+      findItems: jest
+        .fn()
+        .mockResolvedValue(itemStatuses.map((status, n) => ({ id: `i${n}`, status }))),
     },
     outbox: { enqueue: jest.fn() },
   };
@@ -21,7 +28,11 @@ describe('StartFulfillmentUseCase', () => {
   it('moves PAID to FULFILLING and announces each pending item', async () => {
     const { tx, useCase } = setup({}, ['PENDING', 'COMPLETED', 'PENDING']);
     expect(await useCase.execute(input)).toBe('STARTED');
-    expect(tx.orders.transition).toHaveBeenCalledWith({ orderId: 'o1', to: 'FULFILLING', from: ['PAID'] });
+    expect(tx.orders.transition).toHaveBeenCalledWith({
+      orderId: 'o1',
+      to: 'FULFILLING',
+      from: ['PAID'],
+    });
     expect(tx.outbox.enqueue.mock.calls.map((c) => c[0].payload)).toEqual([
       { orderId: 'o1', itemId: 'i0' },
       { orderId: 'o1', itemId: 'i2' },
@@ -32,7 +43,9 @@ describe('StartFulfillmentUseCase', () => {
     const { tx, useCase } = setup({ cancelRequested: true });
     expect(await useCase.execute(input)).toBe('COMPENSATION_REQUESTED');
     expect(tx.orders.transition).not.toHaveBeenCalled();
-    expect(tx.outbox.enqueue).toHaveBeenCalledWith(expect.objectContaining({ type: 'order.compensation_requested' }));
+    expect(tx.outbox.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'order.compensation_requested' }),
+    );
   });
 
   it('skips orders that are not PAID', async () => {

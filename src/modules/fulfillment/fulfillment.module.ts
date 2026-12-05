@@ -16,8 +16,11 @@ import { LeaseReaper } from './infrastructure/lease-reaper';
     {
       provide: ITEM_PROCESSORS,
       inject: [DigitalItemProcessor, SubscriptionItemProcessor, PhysicalItemProcessor],
-      useFactory: (digital: DigitalItemProcessor, subscription: SubscriptionItemProcessor, physical: PhysicalItemProcessor) =>
-        [digital, subscription, physical],
+      useFactory: (
+        digital: DigitalItemProcessor,
+        subscription: SubscriptionItemProcessor,
+        physical: PhysicalItemProcessor,
+      ) => [digital, subscription, physical],
     },
     StartFulfillmentUseCase,
     ItemFulfillmentService,

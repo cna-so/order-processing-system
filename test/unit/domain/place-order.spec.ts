@@ -7,7 +7,10 @@ import {
 import { ProductInactiveError } from '../../../src/modules/products/domain/product.errors';
 import { makeProduct } from './fixtures';
 
-const A = makeProduct({ id: '00000000-0000-4000-8000-00000000000a', price: Money.of(1999n, 'USD') });
+const A = makeProduct({
+  id: '00000000-0000-4000-8000-00000000000a',
+  price: Money.of(1999n, 'USD'),
+});
 const B = makeProduct({
   id: '00000000-0000-4000-8000-00000000000b',
   type: 'PHYSICAL',
@@ -78,10 +81,13 @@ describe('placeOrder', () => {
 
   it('rejects inactive products and mixed currencies', () => {
     const inactive = makeProduct({ id: '00000000-0000-4000-8000-0000000000ff', active: false });
-    expect(() => placeOrder({ customerId: 'c', lines: [{ product: inactive, quantity: 1 }] })).toThrow(
-      ProductInactiveError,
-    );
-    const euro = makeProduct({ id: '00000000-0000-4000-8000-0000000000ee', price: Money.of(100n, 'EUR') });
+    expect(() =>
+      placeOrder({ customerId: 'c', lines: [{ product: inactive, quantity: 1 }] }),
+    ).toThrow(ProductInactiveError);
+    const euro = makeProduct({
+      id: '00000000-0000-4000-8000-0000000000ee',
+      price: Money.of(100n, 'EUR'),
+    });
     expect(() =>
       placeOrder({
         customerId: 'c',
@@ -95,7 +101,11 @@ describe('placeOrder', () => {
 
   it('keeps the payment reference trimmed, or null when blank', () => {
     const lines = [{ product: A, quantity: 1 }];
-    expect(placeOrder({ customerId: 'c', lines, paymentReference: ' ref-1 ' }).paymentReference).toBe('ref-1');
-    expect(placeOrder({ customerId: 'c', lines, paymentReference: '  ' }).paymentReference).toBeNull();
+    expect(
+      placeOrder({ customerId: 'c', lines, paymentReference: ' ref-1 ' }).paymentReference,
+    ).toBe('ref-1');
+    expect(
+      placeOrder({ customerId: 'c', lines, paymentReference: '  ' }).paymentReference,
+    ).toBeNull();
   });
 });

@@ -14,9 +14,14 @@ export const START_FULFILLMENT_CONSUMER = 'fulfillment.start';
 export class StartFulfillmentUseCase {
   constructor(@Inject(UNIT_OF_WORK) private readonly uow: UnitOfWork) {}
 
-  execute(input: { orderId: string; messageId: string; correlationId: string }): Promise<StartFulfillmentResult> {
+  execute(input: {
+    orderId: string;
+    messageId: string;
+    correlationId: string;
+  }): Promise<StartFulfillmentResult> {
     return this.uow.run(async (tx) => {
-      if (!(await tx.inbox.tryRecord(START_FULFILLMENT_CONSUMER, input.messageId))) return 'DUPLICATE';
+      if (!(await tx.inbox.tryRecord(START_FULFILLMENT_CONSUMER, input.messageId)))
+        return 'DUPLICATE';
 
       const order = await tx.orders.lockHeader(input.orderId);
       if (!order) throw new NonRetryableError(`Order ${input.orderId} not found`);
@@ -26,13 +31,20 @@ export class StartFulfillmentUseCase {
         await tx.outbox.enqueue({
           aggregateId: order.id,
           type: MESSAGE_TYPES.ORDER_COMPENSATION_REQUESTED,
-          payload: { orderId: order.id, reason: 'Cancellation requested before fulfillment started' },
+          payload: {
+            orderId: order.id,
+            reason: 'Cancellation requested before fulfillment started',
+          },
           correlationId: input.correlationId,
         });
         return 'COMPENSATION_REQUESTED';
       }
 
-      const moved = await tx.orders.transition({ orderId: order.id, to: 'FULFILLING', from: ['PAID'] });
+      const moved = await tx.orders.transition({
+        orderId: order.id,
+        to: 'FULFILLING',
+        from: ['PAID'],
+      });
       if (!moved) return 'SKIPPED';
 
       const items = await tx.orders.findItems(order.id);

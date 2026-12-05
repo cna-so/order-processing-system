@@ -1,23 +1,11 @@
-import {
-  Inject,
-  Injectable,
-  Logger,
-  OnModuleDestroy,
-  OnModuleInit,
-} from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import * as amqp from 'amqplib';
 import { APP_CONFIG, AppConfig } from '../../config/app-config';
 import { MessageEnvelope, parseEnvelope } from '../../modules/messaging/contracts/message-envelope';
 import { NonRetryableError } from '../../shared/errors/non-retryable.error';
 import { runWithCorrelationId } from '../logging/correlation';
 import { MetricsService } from '../logging/metrics.service';
-import {
-  EXCHANGES,
-  QUEUE_DEFINITIONS,
-  RETRY_DELAYS_MS,
-  dlqName,
-  retryQueueName,
-} from './topology';
+import { EXCHANGES, QUEUE_DEFINITIONS, RETRY_DELAYS_MS, dlqName, retryQueueName } from './topology';
 
 type AmqpConnection = Awaited<ReturnType<typeof amqp.connect>>;
 
@@ -27,10 +15,7 @@ export interface DeliveryContext {
   redelivered: boolean;
 }
 
-export type MessageHandler = (
-  envelope: MessageEnvelope,
-  context: DeliveryContext,
-) => Promise<void>;
+export type MessageHandler = (envelope: MessageEnvelope, context: DeliveryContext) => Promise<void>;
 
 export interface ConsumerRegistration {
   queue: string;
@@ -119,13 +104,12 @@ export class RabbitMqService implements OnModuleInit, OnModuleDestroy {
       await sleep(100);
     }
     if (this.inFlight > 0) {
-      this.logger.warn(`Shutting down with ${this.inFlight} in-flight messages; broker will redeliver`);
+      this.logger.warn(
+        `Shutting down with ${this.inFlight} in-flight messages; broker will redeliver`,
+      );
     }
 
-    await Promise.allSettled([
-      this.consumerChannel?.close(),
-      this.publishChannel?.close(),
-    ]);
+    await Promise.allSettled([this.consumerChannel?.close(), this.publishChannel?.close()]);
     await Promise.allSettled([this.connection?.close()]);
     this.connection = undefined;
     this.publishChannel = undefined;

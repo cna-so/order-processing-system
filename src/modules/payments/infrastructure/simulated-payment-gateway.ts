@@ -36,7 +36,11 @@ export function toChargeOutcome(status: string, providerReference: string): Char
 }
 
 /** The first lookup of a "lost response" charge is still PENDING; later lookups reveal the truth. */
-export function toLookupOutcome(status: string, previousLookups: number, providerReference: string): LookupOutcome {
+export function toLookupOutcome(
+  status: string,
+  previousLookups: number,
+  providerReference: string,
+): LookupOutcome {
   const lostResponse = status.startsWith('TIMEOUT_');
   if (lostResponse && previousLookups === 0) return { kind: 'PENDING' };
   if (status === 'SUCCEEDED' || status === 'TIMEOUT_SUCCEEDED') {

@@ -2,7 +2,9 @@ import { hashRequest, stableStringify } from '../../../src/shared/application/re
 
 describe('request hashing', () => {
   it('ignores key order and undefined fields', () => {
-    expect(hashRequest({ a: 1, b: { c: 2, d: 3 } })).toBe(hashRequest({ b: { d: 3, c: 2 }, a: 1, e: undefined }));
+    expect(hashRequest({ a: 1, b: { c: 2, d: 3 } })).toBe(
+      hashRequest({ b: { d: 3, c: 2 }, a: 1, e: undefined }),
+    );
   });
 
   it('distinguishes different values and array order', () => {

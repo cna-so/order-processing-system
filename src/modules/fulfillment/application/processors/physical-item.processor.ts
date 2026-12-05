@@ -2,7 +2,11 @@ import { Injectable } from '@nestjs/common';
 import type { TransactionContext } from '../../../../shared/application/transaction-context';
 import { ORDER_EVENT_TYPES } from '../../../events/domain/order-event';
 import { InsufficientStockError } from '../../domain/item-processing.errors';
-import type { ItemProcessingContext, ItemProcessingEvent, ItemProcessor } from '../ports/item-processor';
+import type {
+  ItemProcessingContext,
+  ItemProcessingEvent,
+  ItemProcessor,
+} from '../ports/item-processor';
 
 /** Derived from the item id, so a replay always produces the same tracking number. */
 export function trackingNumberFor(orderItemId: string): string {
@@ -18,7 +22,10 @@ export function trackingNumberFor(orderItemId: string): string {
 export class PhysicalItemProcessor implements ItemProcessor {
   readonly type = 'PHYSICAL' as const;
 
-  async process(tx: TransactionContext, { item }: ItemProcessingContext): Promise<ItemProcessingEvent[]> {
+  async process(
+    tx: TransactionContext,
+    { item }: ItemProcessingContext,
+  ): Promise<ItemProcessingEvent[]> {
     const reservation = await tx.inventory.reserve({
       orderItemId: item.id,
       productId: item.productId,
@@ -36,7 +43,10 @@ export class PhysicalItemProcessor implements ItemProcessor {
 
     const events: ItemProcessingEvent[] = [];
     if (reservation === 'RESERVED') {
-      events.push({ type: ORDER_EVENT_TYPES.INVENTORY_RESERVED, data: { quantity: item.quantity } });
+      events.push({
+        type: ORDER_EVENT_TYPES.INVENTORY_RESERVED,
+        data: { quantity: item.quantity },
+      });
     }
     if (shipment.created) {
       events.push({

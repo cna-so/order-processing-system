@@ -1,9 +1,21 @@
 import { randomUUID } from 'node:crypto';
 import {
-  Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject,
-  Param, ParseUUIDPipe, Post, Query, Req, Res,
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  HttpException,
+  HttpStatus,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  Req,
+  Res,
 } from '@nestjs/common';
-import { ApiHeader, ApiOkResponse, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { getCorrelationId } from '../../../infrastructure/logging/correlation';
 import { RATE_LIMITER, type RateLimiter } from '../../../shared/application/rate-limiter';
@@ -14,7 +26,13 @@ import { ListOrderEventsUseCase } from '../application/list-order-events.use-cas
 import { ListOrdersUseCase } from '../application/list-orders.use-case';
 import { RetryItemUseCase, RetryOrderUseCase } from '../application/retry.use-cases';
 import { CreateOrderDto, ListOrderEventsQueryDto, ListOrdersQueryDto } from './order.dto';
-import { presentEvent, presentItem, presentOrder, presentOrderView, presentSummary } from './order.presenter';
+import {
+  presentEvent,
+  presentItem,
+  presentOrder,
+  presentOrderView,
+  presentSummary,
+} from './order.presenter';
 
 const IP_LIMIT = 120;
 const CUSTOMER_LIMIT = 30;
@@ -38,9 +56,14 @@ export class OrderController {
   @Post()
   @ApiOperation({
     summary: 'Create an order (idempotent)',
-    description: 'Returns as soon as the order is stored; payment and fulfillment run asynchronously.',
+    description:
+      'Returns as soon as the order is stored; payment and fulfillment run asynchronously.',
   })
-  @ApiHeader({ name: 'Idempotency-Key', required: true, description: '1-128 chars: letters, digits, _ . : -' })
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: true,
+    description: '1-128 chars: letters, digits, _ . : -',
+  })
   @ApiResponse({ status: 201, description: 'Order created with status PENDING' })
   @ApiResponse({ status: 200, description: 'Replay of an earlier identical request' })
   @ApiResponse({ status: 429, description: 'Rate limit exceeded (see Retry-After)' })
@@ -64,7 +87,9 @@ export class OrderController {
   }
 
   @Get()
-  @ApiOperation({ summary: 'List orders (filters: customerId, status, created range; keyset pagination)' })
+  @ApiOperation({
+    summary: 'List orders (filters: customerId, status, created range; keyset pagination)',
+  })
   async list(@Query() query: ListOrdersQueryDto) {
     const page = await this.listOrders.execute(query);
     return { items: page.items.map(presentSummary), nextCursor: page.nextCursor };
@@ -86,10 +111,14 @@ export class OrderController {
   @Post(':id/cancel')
   @ApiOperation({
     summary: 'Cancel an order',
-    description: 'PENDING and PAYMENT_FAILED cancel immediately (200). Otherwise cancellation is requested (202): running work finishes, then completed work is compensated and the payment refunded.',
+    description:
+      'PENDING and PAYMENT_FAILED cancel immediately (200). Otherwise cancellation is requested (202): running work finishes, then completed work is compensated and the payment refunded.',
   })
   @ApiResponse({ status: 200, description: 'Order cancelled' })
-  @ApiResponse({ status: 202, description: 'Cancellation requested; compensation runs asynchronously' })
+  @ApiResponse({
+    status: 202,
+    description: 'Cancellation requested; compensation runs asynchronously',
+  })
   @ApiResponse({ status: 409, description: 'Order can no longer be cancelled' })
   async cancel(@Param('id', ParseUUIDPipe) id: string, @Res({ passthrough: true }) res: Response) {
     const result = await this.cancelOrder.execute({ orderId: id, correlationId: correlation() });
@@ -101,12 +130,20 @@ export class OrderController {
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({
     summary: 'Retry a failed order',
-    description: 'PAYMENT_FAILED: charges again under a new provider reference. FAILED / PARTIALLY_FULFILLED: resets failed items and continues fulfillment.',
+    description:
+      'PAYMENT_FAILED: charges again under a new provider reference. FAILED / PARTIALLY_FULFILLED: resets failed items and continues fulfillment.',
   })
   @ApiResponse({ status: 409, description: 'Order is not retryable' })
   async retry(@Param('id', ParseUUIDPipe) id: string) {
-    const result = await this.retryOrderUseCase.execute({ orderId: id, correlationId: correlation() });
-    return { order: presentOrder(result.order), retriedItemIds: result.retriedItemIds, retriedPayment: result.retriedPayment };
+    const result = await this.retryOrderUseCase.execute({
+      orderId: id,
+      correlationId: correlation(),
+    });
+    return {
+      order: presentOrder(result.order),
+      retriedItemIds: result.retriedItemIds,
+      retriedPayment: result.retriedPayment,
+    };
   }
 
   @Post(':id/items/:itemId/retry')
@@ -118,13 +155,25 @@ export class OrderController {
     @Param('id', ParseUUIDPipe) id: string,
     @Param('itemId', ParseUUIDPipe) itemId: string,
   ) {
-    const result = await this.retryItemUseCase.execute({ orderId: id, itemId, correlationId: correlation() });
+    const result = await this.retryItemUseCase.execute({
+      orderId: id,
+      itemId,
+      correlationId: correlation(),
+    });
     return { order: presentOrder(result.order), retriedItemIds: result.retriedItemIds };
   }
 
   private async enforceRateLimits(req: Request, res: Response, customerId: string): Promise<void> {
-    const byIp = await this.rateLimiter.consume(`orders:ip:${req.ip ?? 'unknown'}`, IP_LIMIT, WINDOW_SECONDS);
-    const byCustomer = await this.rateLimiter.consume(`orders:customer:${customerId}`, CUSTOMER_LIMIT, WINDOW_SECONDS);
+    const byIp = await this.rateLimiter.consume(
+      `orders:ip:${req.ip ?? 'unknown'}`,
+      IP_LIMIT,
+      WINDOW_SECONDS,
+    );
+    const byCustomer = await this.rateLimiter.consume(
+      `orders:customer:${customerId}`,
+      CUSTOMER_LIMIT,
+      WINDOW_SECONDS,
+    );
     const denied = [byIp, byCustomer].find((d) => !d.allowed);
     if (denied) {
       res.setHeader('Retry-After', String(denied.retryAfterSeconds));

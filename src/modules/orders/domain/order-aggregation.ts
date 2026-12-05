@@ -38,6 +38,9 @@ export function aggregateOrderStatus(input: AggregationInput): OrderStatus {
   return items.some((s) => s === 'COMPLETED') ? 'PARTIALLY_FULFILLED' : 'FAILED';
 }
 
-export function needsCompensation(cancelRequested: boolean, items: readonly OrderItemStatus[]): boolean {
+export function needsCompensation(
+  cancelRequested: boolean,
+  items: readonly OrderItemStatus[],
+): boolean {
   return cancelRequested && items.some((s) => s === 'COMPLETED');
 }

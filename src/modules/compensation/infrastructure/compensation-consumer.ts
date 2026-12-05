@@ -7,7 +7,10 @@ import { CompensationService } from '../application/compensation.service';
 
 @Injectable()
 export class CompensationConsumer implements OnModuleInit {
-  constructor(private readonly rabbit: RabbitMqService, private readonly compensation: CompensationService) {}
+  constructor(
+    private readonly rabbit: RabbitMqService,
+    private readonly compensation: CompensationService,
+  ) {}
 
   async onModuleInit(): Promise<void> {
     await this.rabbit.registerConsumer({

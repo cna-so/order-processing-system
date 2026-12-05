@@ -7,7 +7,10 @@ import {
 import { ProductNotFoundError } from '../../../src/modules/products/domain/product.errors';
 import { makeProduct } from '../domain/fixtures';
 
-const A = makeProduct({ id: '00000000-0000-4000-8000-00000000000a', price: Money.of(1000n, 'USD') });
+const A = makeProduct({
+  id: '00000000-0000-4000-8000-00000000000a',
+  price: Money.of(1000n, 'USD'),
+});
 const B = makeProduct({ id: '00000000-0000-4000-8000-00000000000b', price: Money.of(500n, 'USD') });
 
 function setup(begin: unknown, products = [A, B]) {
@@ -32,7 +35,10 @@ function setup(begin: unknown, products = [A, B]) {
 
 const command = {
   customerId: 'c1',
-  lines: [{ productId: A.id, quantity: 2 }, { productId: B.id, quantity: 1 }],
+  lines: [
+    { productId: A.id, quantity: 2 },
+    { productId: B.id, quantity: 1 },
+  ],
   idempotencyKey: 'key-1',
   correlationId: 'corr-1',
 };
@@ -89,9 +95,22 @@ describe('CreateOrderUseCase', () => {
 
   it('hashes equivalent bodies identically (merged duplicates, any order)', async () => {
     const one = setup({ kind: 'NEW', keyId: 'k1' });
-    await one.useCase.execute({ ...command, lines: [{ productId: A.id, quantity: 1 }, { productId: B.id, quantity: 1 }, { productId: A.id, quantity: 1 }] });
+    await one.useCase.execute({
+      ...command,
+      lines: [
+        { productId: A.id, quantity: 1 },
+        { productId: B.id, quantity: 1 },
+        { productId: A.id, quantity: 1 },
+      ],
+    });
     const two = setup({ kind: 'NEW', keyId: 'k1' });
-    await two.useCase.execute({ ...command, lines: [{ productId: B.id, quantity: 1 }, { productId: A.id, quantity: 2 }] });
+    await two.useCase.execute({
+      ...command,
+      lines: [
+        { productId: B.id, quantity: 1 },
+        { productId: A.id, quantity: 2 },
+      ],
+    });
 
     expect(one.tx.idempotency.begin.mock.calls[0]![0].requestHash).toBe(
       two.tx.idempotency.begin.mock.calls[0]![0].requestHash,
@@ -106,8 +125,12 @@ describe('CreateOrderUseCase', () => {
 
   it('rejects a missing or malformed idempotency key', async () => {
     const { uow, useCase } = setup({ kind: 'NEW', keyId: 'k1' });
-    await expect(useCase.execute({ ...command, idempotencyKey: '' })).rejects.toThrow(InvalidOrderError);
-    await expect(useCase.execute({ ...command, idempotencyKey: 'bad key!' })).rejects.toThrow(InvalidOrderError);
+    await expect(useCase.execute({ ...command, idempotencyKey: '' })).rejects.toThrow(
+      InvalidOrderError,
+    );
+    await expect(useCase.execute({ ...command, idempotencyKey: 'bad key!' })).rejects.toThrow(
+      InvalidOrderError,
+    );
     expect(uow.run).not.toHaveBeenCalled();
   });
 });

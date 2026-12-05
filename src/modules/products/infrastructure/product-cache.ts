@@ -98,7 +98,8 @@ export class ProductCache {
         loaded.map((product) => {
           result.set(product.id, product);
           return this.redis.safe<unknown>(
-            (client) => client.set(cacheKey(product.id), serializeProduct(product), 'EX', TTL_SECONDS),
+            (client) =>
+              client.set(cacheKey(product.id), serializeProduct(product), 'EX', TTL_SECONDS),
             null,
           );
         }),

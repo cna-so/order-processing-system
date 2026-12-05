@@ -47,7 +47,11 @@ export function classifyClaimRejection(info: ClaimDiagnosis | undefined): ClaimR
 export class PrismaOrderItemRepository implements OrderItemRepository {
   constructor(private readonly db: PrismaTx) {}
 
-  async claim(input: { itemId: string; workerId: string; leaseSeconds: number }): Promise<ClaimResult> {
+  async claim(input: {
+    itemId: string;
+    workerId: string;
+    leaseSeconds: number;
+  }): Promise<ClaimResult> {
     const rows = await this.db.$queryRaw<ClaimedRow[]>(Prisma.sql`
       UPDATE order_items AS i
       SET status = 'PROCESSING',

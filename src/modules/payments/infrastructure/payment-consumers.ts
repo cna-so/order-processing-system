@@ -1,6 +1,9 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { MetricsService } from '../../../infrastructure/logging/metrics.service';
-import { RabbitMqService, type DeliveryContext } from '../../../infrastructure/rabbitmq/rabbitmq.service';
+import {
+  RabbitMqService,
+  type DeliveryContext,
+} from '../../../infrastructure/rabbitmq/rabbitmq.service';
 import { QUEUES } from '../../../infrastructure/rabbitmq/topology';
 import { requireString } from '../../messaging/application/payload-guards';
 import type { MessageEnvelope } from '../../messaging/contracts/message-envelope';
