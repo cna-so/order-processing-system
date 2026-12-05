@@ -76,7 +76,7 @@ paths:
             Idempotency-Replayed: { schema: { type: string, example: 'true' } }
           content: { application/json: { schema: { $ref: '#/components/schemas/CreateOrderResponse' } } }
         '400': { $ref: '#/components/responses/Error' }
-        '422': { description: Idempotency key reused with a different request (confirm the exact status against the running API), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '422': { description: Idempotency key reused with a different request (code IDEMPOTENCY_KEY_REUSED), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '429':
           description: Rate limit exceeded (30 per minute per customer, 120 per minute per IP)
           headers:
